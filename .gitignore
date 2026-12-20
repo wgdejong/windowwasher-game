@@ -4,3 +4,4 @@ data/
 server.log
 # Maak je zelf met windows\maken.cmd
 Windowwasher.exe
+installer/

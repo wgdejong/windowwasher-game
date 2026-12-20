@@ -31,9 +31,20 @@ Niet meer online? Kies "Server afsluiten" in het menu bij de klok, of druk op Ct
 
 Net van GitHub gehaald? Maak het programma dan eerst met `windows\maken.cmd`. Dat gebruikt de compiler die in Windows zit.
 
-`Windowwasher.exe` start de server zonder venster en zet een icoontje bij de klok: groen is actief, oranje start op, rood is gestopt. Klik erop voor wie er online is, de ronde, het beheer, het logboek (`server.log`), opnieuw starten en afsluiten.
+`Windowwasher.exe` start de server zonder venster en zet een icoontje bij de klok: groen is actief, oranje start op, rood is gestopt. Klik erop voor wie er online is, de ronde, het beheer, het logboek (`server.log`), het wachtwoord, opnieuw starten en afsluiten.
 
 De broncode staat in `windows/Windowwasher.cs`. Na een wijziging maak je het programma opnieuw met `windows\maken.cmd`; sluit het eerst af. Wil je de meldingen live zien, gebruik dan `Windowwasher.cmd`, dat opent een gewoon venster.
+
+## Installer voor een andere pc
+
+`npm.cmd run installer` maakt `installer/Windowwasher-installer.exe` (ongeveer 27 MB). Daar zit alles in, ook Node.js. Je eigen spelers en wachtwoord gaan nooit mee. Nodig om te bouwen: Inno Setup 6 (`winget install JRSoftware.InnoSetup`).
+
+- Alleen nodig voor wie zelf een server wil draaien. Meespelen gaat gewoon via een link in de browser.
+- Het bestand heeft geen digitale handtekening. Windows waarschuwt daarom: kies "Meer informatie" en dan "Toch uitvoeren".
+- De installer vraagt om beheerdersrechten, voor de programmamap en de firewallregel. Port forwarding in de router stel je zelf in.
+- Bij de eerste start kies je een wachtwoord. Later wijzigen kan via het icoontje bij de klok.
+- Spelers, wachtwoord en logboek staan in `%LOCALAPPDATA%\Windowwasher`. Die blijven bewaard bij een update en ook na verwijderen; wil je ze kwijt, verwijder dan zelf die map.
+- Update: verhoog `version` in `package.json`, bouw opnieuw en voer de nieuwe installer uit. Sluit de server eerst af.
 
 ## Spelen
 

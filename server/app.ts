@@ -167,7 +167,7 @@ export async function startApp(o: AppOptions) {
 
     if (post && path === '/api/beheer/login') {
       const { password } = await readJson(req);
-      if (!store.adminRecord()) throw new HttpError(409, 'Er is nog geen wachtwoord ingesteld. Voer op de server "npm run wachtwoord" uit.');
+      if (!store.adminRecord()) throw new HttpError(409, 'Er is nog geen wachtwoord ingesteld. Klik op het icoontje bij de klok en kies "Wachtwoord wijzigen", of voer op de server "npm run wachtwoord" uit.');
       if (badLogins.blocked(ip)) throw new HttpError(429, 'Te veel pogingen. Probeer het over een kwartier opnieuw.');
       badLogins.hit(ip); // vooraf tellen, zodat gelijktijdige pogingen ook meetellen
       if (typeof password !== 'string' || password.length > 200 || !(await store.checkPassword(password))) {

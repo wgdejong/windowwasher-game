@@ -19,7 +19,7 @@ try {
     console.log(`  Vrienden: ${app.store.address || 'vul op de beheerpagina eerst je internetadres in'}`);
     console.log(`  Poort ${app.port} staat open voor je netwerk. Beheer kan alleen op deze pc.`);
   }
-  if (!app.store.adminRecord()) console.log('\n  Let op: stel eerst een beheerderswachtwoord in met: npm run wachtwoord');
+  if (!app.store.adminRecord()) console.log('\n  Let op: stel eerst een beheerderswachtwoord in, via het icoontje bij de klok of met: npm run wachtwoord');
   const stop = () => void app.close().then(() => process.exit(0));
   for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, stop);
   // Gestart door het icoontje bij de klok: stoppen zodra dat de invoer sluit of zelf wegvalt.

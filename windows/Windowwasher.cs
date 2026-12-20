@@ -23,7 +23,9 @@ public class Tray : ApplicationContext {
 
   enum State { Starting, Running, Stopped }
 
-  readonly string root, node, port, logFile;
+  readonly string root, node, port, dataDir, logFile;
+  /** Geïnstalleerd met de installer: Node en de spelpagina zitten er dan al bij. */
+  readonly bool installed;
   readonly object logLock = new object();
   readonly Control ui = new Control();
   readonly NotifyIcon icon = new NotifyIcon();
@@ -35,7 +37,7 @@ public class Tray : ApplicationContext {
   Process server; // de bouwstap of de server zelf
   State state;
   int online;
-  bool asking, closing;
+  bool asking, closing, welcome;
   string lastError = "";
 
   static ToolStripMenuItem Info(bool bold) {
@@ -63,17 +65,25 @@ public class Tray : ApplicationContext {
   public Tray(string folder) {
     root = folder.TrimEnd('\\');
     port = Port;
-    logFile = Path.Combine(root, "server.log");
-    string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"nodejs\node.exe");
-    node = File.Exists(installed) ? installed : "node.exe";
+    string own = Path.Combine(root, @"node\node.exe");
+    string system = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"nodejs\node.exe");
+    installed = File.Exists(own);
+    node = installed ? own : File.Exists(system) ? system : "node.exe";
+    // De programmamap is na installatie alleen-lezen. Los bewaard overleven je spelers ook een update.
+    dataDir = Environment.GetEnvironmentVariable("DATA_DIR") ?? (installed
+      ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windowwasher")
+      : Path.Combine(root, "data"));
+    logFile = Path.Combine(installed ? dataDir : root, "server.log");
+    Directory.CreateDirectory(dataDir);
     ui.CreateControl();
     GC.KeepAlive(ui.Handle); // maakt het venster echt aan, zodat BeginInvoke werkt
 
     manage = new ToolStripMenuItem("Beheer openen", null, delegate { Open("http://localhost:" + port + "/beheer"); });
     restart = new ToolStripMenuItem("Server opnieuw starten", null, delegate { if (Sure("opnieuw starten")) { StopServer(); StartServer(); } });
+    var password = new ToolStripMenuItem("Wachtwoord wijzigen\u2026", null, delegate { AskPassword(false); });
     Menu.Items.AddRange(new ToolStripItem[] {
       status, players, round, new ToolStripSeparator(),
-      manage, new ToolStripMenuItem("Logboek openen", null, delegate { Open(logFile); }), restart, new ToolStripSeparator(),
+      manage, new ToolStripMenuItem("Logboek openen", null, delegate { Open(logFile); }), password, restart, new ToolStripSeparator(),
       new ToolStripMenuItem("Server afsluiten", null, delegate { if (Sure("afsluiten")) Quit(); }),
     });
     Menu.Opening += delegate { Ask(); };
@@ -84,6 +94,7 @@ public class Tray : ApplicationContext {
     };
     timer.Tick += delegate { Ask(); };
     icon.Visible = true;
+    if (!File.Exists(Path.Combine(dataDir, "beheer.json"))) welcome = AskPassword(true);
     StartServer();
     timer.Start();
   }
@@ -95,6 +106,7 @@ public class Tray : ApplicationContext {
     online = 0;
     try { File.WriteAllText(logFile, "", Encoding.UTF8); } catch (IOException) { }
     Show(State.Starting, "Server start op\u2026");
+    if (installed) { Launch("server/main.ts --online --tray", delegate { Failed(); }); return; }
     // Eerst de spelpagina bouwen, daarna pas de server: die leest alles bij het starten in.
     Launch("node_modules/vite/bin/vite.js build", ok => {
       if (ok) Launch("server/main.ts --online --tray", delegate { Failed(); });
@@ -102,13 +114,20 @@ public class Tray : ApplicationContext {
     });
   }
 
-  void Launch(string args, Action<bool> done) {
-    var p = new Process { EnableRaisingEvents = true, StartInfo = new ProcessStartInfo(node, args) {
+  Process Prepare(string args) {
+    var p = new Process { StartInfo = new ProcessStartInfo(node, args) {
       WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
       RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
       StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
     } };
     p.StartInfo.EnvironmentVariables["NO_COLOR"] = "1";
+    p.StartInfo.EnvironmentVariables["DATA_DIR"] = dataDir;
+    return p;
+  }
+
+  void Launch(string args, Action<bool> done) {
+    var p = Prepare(args);
+    p.EnableRaisingEvents = true;
     p.OutputDataReceived += (s, e) => Log(e.Data);
     p.ErrorDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data) && lastError == "") lastError = e.Data.Trim(); Log(e.Data); };
     p.Exited += delegate {
@@ -162,6 +181,29 @@ public class Tray : ApplicationContext {
     return MessageBox.Show(who + ". Toch " + what + "?", "Windowwasher", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
   }
 
+  // ---------- Wachtwoord ----------
+
+  /** Vraagt een nieuw beheerderswachtwoord; true als het is ingesteld. */
+  bool AskPassword(bool first) {
+    using (var form = new PasswordForm(first, SetPassword)) return form.ShowDialog() == DialogResult.OK;
+  }
+
+  /** Geeft null als het gelukt is, anders de foutmelding. */
+  public string SetPassword(string password) {
+    try {
+      using (var p = Prepare("server/wachtwoord.ts")) {
+        p.Start();
+        byte[] text = new UTF8Encoding(false).GetBytes(password + "\n" + password + "\n");
+        p.StandardInput.BaseStream.Write(text, 0, text.Length);
+        p.StandardInput.BaseStream.Close();
+        p.StandardOutput.ReadToEnd();
+        string error = p.StandardError.ReadToEnd().Trim();
+        p.WaitForExit();
+        return p.ExitCode == 0 ? null : error;
+      }
+    } catch (Exception e) { return "Het wachtwoord kon niet worden opgeslagen: " + e.Message; }
+  }
+
   // ---------- Status ----------
 
   void Ask() {
@@ -192,6 +234,7 @@ public class Tray : ApplicationContext {
     var names = new List<string>();
     foreach (object n in (System.Collections.IEnumerable)s["players"]) names.Add(((string)n).Replace("&", "&&"));
     online = names.Count;
+    if (welcome) { welcome = false; manage.PerformClick(); } // eerste keer: meteen naar het beheer
     Show(State.Running, "Server draait: " + online + " van " + s["max"] + " spelers online");
     players.Text = online == 0 ? "Er is nog niemand" : "Spelers: " + string.Join(", ", names.ToArray());
     var r = s["round"] as Dictionary<string, object>;
@@ -207,7 +250,8 @@ public class Tray : ApplicationContext {
     icon.Text = "Windowwasher\n" + text;
     if (next != State.Running) players.Text = round.Text = "";
     players.Visible = next != State.Starting;
-    round.Visible = manage.Enabled = next == State.Running;
+    round.Visible = next == State.Running;
+    manage.Enabled = next == State.Running;
     if (drawn == next) return;
     drawn = next;
     var old = icon.Icon;
@@ -245,5 +289,49 @@ public class Tray : ApplicationContext {
   static void Open(string what) {
     try { Process.Start(new ProcessStartInfo(what) { UseShellExecute = true }); }
     catch (Exception e) { MessageBox.Show(e.Message, "Windowwasher"); }
+  }
+}
+
+public class PasswordForm : Form {
+  public PasswordForm(bool first, Func<string, string> save) {
+    Text = "Windowwasher";
+    Font = new Font("Segoe UI", 9.75f);
+    FormBorderStyle = FormBorderStyle.FixedDialog;
+    MaximizeBox = MinimizeBox = false;
+    StartPosition = FormStartPosition.CenterScreen;
+    ShowInTaskbar = TopMost = true;
+    AutoSize = true;
+    AutoSizeMode = AutoSizeMode.GrowAndShrink;
+    Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+
+    var box = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(16) };
+    int wide = Font.Height * 22;
+    Func<string, Label> label = t => new Label { Text = t, AutoSize = true, MaximumSize = new Size(wide, 0), Margin = new Padding(3, 8, 3, 2) };
+    var one = new TextBox { UseSystemPasswordChar = true, Width = wide, MaxLength = 200 };
+    var two = new TextBox { UseSystemPasswordChar = true, Width = wide, MaxLength = 200 };
+    var error = label("");
+    error.ForeColor = Color.Firebrick;
+    error.Visible = false;
+    var ok = new Button { Text = "Opslaan", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+    var cancel = new Button { Text = first ? "Later" : "Annuleren", AutoSize = true, Padding = new Padding(8, 2, 8, 2), DialogResult = DialogResult.Cancel };
+    var row = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 12, 0, 0) };
+    row.Controls.AddRange(new Control[] { ok, cancel });
+    box.Controls.AddRange(new Control[] {
+      label(first
+        ? "Welkom! Kies een wachtwoord voor de beheerpagina. Daar maak je de links waarmee je vrienden meespelen."
+        : "Kies een nieuw wachtwoord voor de beheerpagina. De links van je vrienden blijven werken."),
+      label("Wachtwoord (minstens 12 tekens)"), one, label("Nog een keer"), two, error, row,
+    });
+    Controls.Add(box);
+    AcceptButton = ok;
+    CancelButton = cancel;
+
+    ok.Click += delegate {
+      string problem = one.Text.Length < 12 ? "Gebruik minstens 12 tekens." : one.Text != two.Text ? "De wachtwoorden zijn niet gelijk." : save(one.Text);
+      if (problem == null) { DialogResult = DialogResult.OK; return; }
+      error.Text = problem;
+      error.Visible = true;
+      one.Focus();
+    };
   }
 }
