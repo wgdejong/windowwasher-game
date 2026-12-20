@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Alleen op uitnodiging</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <p id="closed">Deze pagina is alleen op uitnodiging.</p>
+
+  <form id="start" class="card" hidden>
+    <h1>Windowwasher</h1>
+    <p>Hoi <b id="start-name"></b>! Kies je kleur:</p>
+    <div id="colors" role="radiogroup" aria-label="Kleur"></div>
+    <p id="quality-row">
+      <label for="quality">Beeldkwaliteit</label>
+      <select id="quality">
+        <option value="auto">Automatisch</option>
+        <option value="hoog">Hoog</option>
+        <option value="normaal">Normaal</option>
+        <option value="laag">Laag</option>
+      </select>
+    </p>
+    <button type="submit">Meedoen</button>
+  </form>
+
+  <div id="game" hidden>
+    <canvas id="view"></canvas>
+    <div id="labels"></div>
+    <div id="water-marker" class="marker" hidden></div>
+    <div id="bird-marker" class="marker" hidden></div>
+    <div id="dog-marker" class="marker" hidden></div>
+    <div id="police-marker" class="marker" hidden></div>
+    <div id="fade"></div>
+    <div id="jail" role="status" hidden>Je zit in de gevangenis <b id="jail-left"></b></div>
+    <ul id="players"></ul>
+    <div id="round">
+      <b id="round-time"></b>
+      <div id="round-bar" role="progressbar" aria-label="Schoon" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <span id="round-percent"></span>
+    </div>
+    <div id="help">
+      <b>WASD</b> lopen, <b>Shift</b> rennen<br>
+      <b>Spatie</b> springen, <b>F</b> duwen<br>
+      <b>E</b> gebruiken, <b>R</b> ladder<br>
+      <b>G</b> steen pakken of gooien<br>
+      <b>1</b> zwaaien, <b>2</b> juichen<br>
+      <b>3</b> dansen, <b>4</b> uitlachen<br>
+      <b>Enter</b> chatten, <b>M</b> geluid<br>
+      <b>Sleep</b> met de muis om rond te kijken
+    </div>
+    <div id="bottom">
+      <div id="toast" role="status" hidden></div>
+      <div id="prompt" hidden></div>
+      <div id="bucket">Emmer <div id="bucket-bar"><i></i></div></div>
+    </div>
+    <div id="chat">
+      <div id="chat-log" role="log"></div>
+      <input id="chat-input" maxlength="200" autocomplete="off" placeholder="Typ een bericht en druk op Enter" aria-label="Chatbericht" hidden>
+    </div>
+    <div id="result" class="card" role="dialog" aria-labelledby="result-title" hidden>
+      <h2 id="result-title"></h2>
+      <p id="result-text"></p>
+      <table>
+        <thead><tr><th>Speler</th><th>Gesopt</th><th>Getrokken</th><th>Geduwd</th></tr></thead>
+        <tbody id="result-rows"></tbody>
+      </table>
+      <button id="result-close" type="button">Verder</button>
+    </div>
+    <div id="notice" class="card" role="alert" hidden>
+      <p id="notice-text"></p>
+      <button id="notice-button" type="button">Opnieuw proberen</button>
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

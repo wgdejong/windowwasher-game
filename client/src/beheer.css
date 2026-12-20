@@ -1,0 +1,31 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #24323d; background: #eef4f8; }
+main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { margin: 0; font-size: 1.5rem; }
+h2 { margin: 32px 0 8px; font-size: 1.15rem; }
+header, .row, #friends li { display: flex; align-items: center; gap: 10px; }
+header { justify-content: space-between; }
+label { display: block; margin: 12px 0 4px; }
+input, button, select { font: inherit; padding: 9px 12px; border-radius: 8px; }
+input, select { flex: 1; min-width: 0; border: 1px solid #9db1c0; background: #fff; }
+.fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 12px; }
+.fields input, .fields select { width: 170px; height: 44px; }
+.hint { margin: 8px 0 0; font-size: 14px; color: #55677a; }
+button { border: 1px solid #1f6fb5; background: #1f6fb5; color: #fff; cursor: pointer; white-space: nowrap; }
+button:hover { background: #185a94; }
+button.quiet { background: none; color: #1f6fb5; }
+button.danger { background: none; color: #b3261e; border-color: #b3261e; }
+:focus-visible { outline: 3px solid #f5a623; outline-offset: 2px; }
+#login { max-width: 340px; margin: 12vh auto 0; }
+#login input { width: 100%; margin-bottom: 12px; }
+#link { margin-top: 16px; padding: 4px 16px 16px; border-radius: 10px; background: #fff6da; }
+#friends { margin: 16px 0 0; padding: 0; list-style: none; }
+#friends li { flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #cfdce5; }
+#friends .who { flex: 1 1 180px; overflow-wrap: anywhere; }
+#friends small { display: block; color: #55677a; }
+#friends .online small { color: #1d7a3a; font-weight: bold; }
+#friends button { padding: 5px 10px; font-size: 14px; }
+#log { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+#log time { margin-right: 10px; color: #55677a; font-variant-numeric: tabular-nums; }
+#error { max-width: 720px; margin: 16px auto; padding: 10px 14px; border-radius: 8px; background: #fbe3e1; color: #8c1d18; }
