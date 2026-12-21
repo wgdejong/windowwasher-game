@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { LADDER_FOOT, LADDER_LEAN, LADDER_LENGTH, type Ladder } from '../../shared/ladder.ts';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import type { Pane } from '../../shared/street.ts';
+import { relative, type Pane } from '../../shared/street.ts';
 
 function buildLadder() {
   const g = new THREE.Group();
@@ -37,7 +37,7 @@ export class LadderViews {
 
   update(carrier: (id: number) => THREE.Object3D | undefined, hideAt: Pane | null) {
     for (const { data: l, mesh } of this.views) {
-      mesh.visible = !(hideAt && l.pane >= 0 && Math.abs(l.x - hideAt.x) < hideAt.w && l.z * hideAt.side > 0);
+      mesh.visible = !(hideAt && l.pane >= 0 && Math.abs(relative(hideAt, l.x, l.z).right) < hideAt.w && Math.abs(relative(hideAt, l.x, l.z).out) < 3);
       const root = l.by ? carrier(l.by) : undefined;
       if (root) {
         // Op de rechterschouder, in de looprichting.
@@ -45,8 +45,8 @@ export class LadderViews {
         mesh.position.set(root.position.x - Math.cos(y) * 0.38, root.position.y + 1.42, root.position.z + Math.sin(y) * 0.38);
         mesh.rotation.set(Math.PI / 2, y, 0);
       } else if (l.pane >= 0) {
-        const lean = Math.atan2(LADDER_FOOT - 0.15, LADDER_LEAN), side = Math.sign(l.z);
-        mesh.position.set(l.x, Math.cos(lean) * LADDER_LENGTH / 2, l.z + side * Math.sin(lean) * LADDER_LENGTH / 2);
+        const lean = Math.atan2(LADDER_FOOT - 0.15, LADDER_LEAN), half = Math.sin(lean) * LADDER_LENGTH / 2;
+        mesh.position.set(l.x + Math.sin(l.yaw) * half, Math.cos(lean) * LADDER_LENGTH / 2, l.z + Math.cos(l.yaw) * half);
         mesh.rotation.set(lean, l.yaw, 0);
       } else {
         mesh.position.set(l.x, 0.1, l.z);

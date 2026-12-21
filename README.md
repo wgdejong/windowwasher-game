@@ -1,6 +1,6 @@
 # Windowwasher
 
-Online spel voor maximaal 6 vrienden: samen ramen zemen in een woonwijk. Nu klaar: stap 1 (samen rondlopen, duwen en chatten), stap 2 (ramen zemen, emmer en rondes), stap 3 (ladders en bovenramen) en stap 4 (vogels, hond, emotes en geluid).
+Online spel voor maximaal 6 vrienden: samen ramen zemen in een woonwijk. Je zeemt ramen tegen de klok, verdient geld voor beter gereedschap en gekke hoeden, en zit elkaar ondertussen flink in de weg.
 
 ## Starten
 
@@ -54,18 +54,47 @@ De broncode staat in `windows/Windowwasher.cs`. Na een wijziging maak je het pro
 4. Emmer leeg? Vul hem met E bij de bus of bij een buitenkraan. Kranen zitten aan de gevel van elk tweede huis, onder een blauw bordje met een druppel. Raakt je emmer leeg, dan wijst een blauw bordje in beeld naar het dichtstbijzijnde water. Word je geduwd, dan mors je de helft.
 5. Bovenramen: pak met R een ladder bij de bus, zet hem met E onder het raam en klim met E. W is omhoog, S omlaag, spatie loslaten. Bovenaan zeem je met E.
 
+De wijk is een vierkant: vier straten waar je een rondje door kunt lopen, met een binnentuin in het midden. Bij de fontein daar kun je ook je emmer vullen. Op het kaartje linksboven zijn huizen met vieze ramen oranje. Per ronde zijn er ramen vies in twee straten; met meer spelers worden dat er drie of vier.
+
 Er is één ladder per twee spelers. Wie snel draait met een ladder op zijn schouder, maait anderen omver. En wie op een ladder staat, kun je er van onderaf af schudden met F.
+
+## Geld en winkel
+
+Elk raam dat je schoon maakt levert geld op: € 10 beneden en € 15 boven, met een dubbele laag vuil anderhalf keer zoveel. De hele wijk op tijd schoon is € 50 extra. Een kapotte ruit kost € 25. Het geld gaat in één gezamenlijke kas.
+
+Druk bij de witte bus op B voor de winkel. Bredere sponzen en trekkers, grotere emmers, snellere schoenen en extra ladders zijn voor iedereen; een hoed is alleen voor jezelf. Geld, spullen en hoeden blijven bewaard, ook als de server opnieuw start. Prijzen en verdiensten staan in `shared/gear.ts`.
+
+## Verrassingen
+
+Tijdens een ronde gebeurt er af en toe iets, met een geel balkje bovenin:
+
+- **Storm:** losse ladders kunnen omwaaien, maar de regen vult je emmer.
+- **Hittegolf:** sop droogt op, dus trek het meteen schoon.
+- **Vogelplaag:** er komen veel meer vogels.
+- **Spoedklus:** maak het aangewezen huis op tijd schoon voor € 75.
+
+## Bewoners
+
+Bewoners zwaaien, mopperen als hun raam lang vies blijft, geven soms € 5 fooi en worden boos om een kapotte ruit. Soms gooit iemand het raam open waar jij op de ladder staat. Je krijgt 3 seconden waarschuwing: klim omlaag of spring eraf met spatie, anders lig je in de tuin.
+
+## Sponzen gooien
+
+Houd T ingedrukt om te mikken en laat los om te gooien. Raak je een vriend, dan krijgt die een paar seconden schuim in beeld. Op een vies raam sop je er vast een plek mee in, ook boven. Een vogel, hond of agent raken kan ook. Elke worp kost wat water.
+
+## Prijzen
+
+Na de ronde krijgen spelers een prijs, zoals Glansmeester, Scherpschutter of Sopkoning. Daaronder staat wat jullie samen hebben verdiend.
 
 ## Tegenslag
 
 - **Vogel:** landt boven een schoon raam en bevuilt het na een paar seconden. Ga bij het raam staan en druk op F om hem weg te jagen. Te laat? Dan moet je de klodder soppen en trekken.
 - **Hond:** rent de straat in en loopt één speler omver, die daarbij de helft van zijn water morst. Spring eroverheen met spatie of stuur hem weg door op F te drukken als hij voor je staat. Wie op een ladder staat, laat hij met rust.
 
-Een geel bordje wijst waar ze zijn. Met meer spelers komen ze vaker. Op de beheerpagina zet je ze aan of uit met "Vogels en hond"; dat geldt meteen.
+Een geel bordje wijst waar ze zijn. Met meer spelers komen ze vaker. Op de beheerpagina zet je ze aan of uit met "Tegenslag en verrassingen", samen met het weer, de spoedklus en de openzwaaiende ramen; dat geldt meteen.
 
 ## Stenen en politie
 
-In de steegjes liggen hoopjes stenen. Met `G` pak je er een, met `G` gooi je hem; het kringetje laat zien waar hij terechtkomt en wordt rood op een ruit. Wie een ruit breekt, wordt door de politie opgehaald en zit 10 seconden in de cel. Dat kan ook buiten een ronde. De ruit is na 25 seconden gemaakt; tot die tijd kan niemand dat raam zemen. De duur staat in `shared/stone.ts` (`SENTENCE` en `REPAIR`).
+In de steegjes en de binnentuin liggen hoopjes stenen. Met `G` pak je er een, met `G` gooi je hem; het kringetje laat zien waar hij terechtkomt en wordt rood op een ruit. Wie een ruit breekt, wordt door de politie opgehaald en zit 10 seconden in de cel. Die is in het politiebureau aan de overkant van de wijk, met tralies aan de straat, dus iedereen kan komen kijken. Dat kan ook buiten een ronde. De ruit is na 25 seconden gemaakt; tot die tijd kan niemand dat raam zemen. De duur staat in `shared/stone.ts` (`SENTENCE` en `REPAIR`).
 
 ## Computerspelers
 
@@ -77,16 +106,16 @@ Een ronde duurt standaard 10 minuten. De rondetijd en de hoeveelheid vuil stel j
 
 ## Besturing
 
-WASD of pijltjes: lopen. Shift: rennen. Spatie: springen. E: gebruiken. R: ladder pakken of neerleggen. F: duwen of wegjagen. G: steen pakken of gooien. 1: zwaaien. 2: juichen. 3: dansen. 4: uitlachen. Enter: chatten. M: geluid aan of uit. Rondkijken: slepen met een ingedrukte muisknop.
+WASD of pijltjes: lopen. Shift: rennen. Spatie: springen. E: gebruiken. R: ladder pakken of neerleggen. F: duwen of wegjagen. G: steen pakken of gooien. T: spons gooien. B: winkel bij de bus. 1: zwaaien. 2: juichen. 3: dansen. 4: uitlachen. Enter: chatten. M: geluid aan of uit. Rondkijken: slepen met een ingedrukte muisknop.
 
 Beeldkwaliteit kies je op het startscherm. "Automatisch" begint op hoog en schakelt vanzelf terug als je computer het niet soepel bijhoudt.
 
 ## Indeling
 
-- `shared/`: regels die server en client allebei gebruiken. `street.ts` is de indeling van de straat, `movement.ts` het lopen en botsen, `wash.ts` het zemen, `ladder.ts` de ladders, `mishap.ts` de vogel en de emotes.
-- `server/`: toegang, beheer en de spelstand. `bots.ts` zijn de computerspelers, `mishaps.ts` de vogel en de hond, `police.ts` de stenen en de politie, `route.ts` hoe die de weg vinden.
+- `shared/`: regels die server en client allebei gebruiken. `street.ts` is de indeling van de wijk, `gear.ts` de winkel en de verdiensten, `movement.ts` het lopen en botsen, `wash.ts` het zemen, `ladder.ts` de ladders, `mishap.ts` de vogel en de emotes.
+- `server/`: toegang, beheer en de spelstand. `bots.ts` zijn de computerspelers, `mishaps.ts` de vogel en de hond, `police.ts` de stenen en de politie, `route.ts` hoe die de weg vinden, `events.ts` de verrassingen, `residents.ts` de bewoners, `sponges.ts` de sponzen, `shop.ts` de kas en `round.ts` de rondes en prijzen.
 - `client/`: wat je in de browser ziet
-- `data/`: spelers, instellingen en wachtwoord (gehasht). Deel deze map niet.
+- `data/`: spelers, instellingen, de kas (`winkel.json`) en wachtwoord (gehasht). Deel deze map niet.
 
 ## Instellingen (omgevingsvariabelen)
 

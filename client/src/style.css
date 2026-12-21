@@ -28,7 +28,7 @@ button:hover { background: #185a94; }
 #bird-marker, #dog-marker { border-color: #7a2b12; background: #ffd24a; color: #3d1a0c; }
 #police-marker { border-color: #fff; background: #14318a; color: #fff; }
 #fade { position: fixed; inset: 0; background: #0b1014; opacity: 0; pointer-events: none; }
-#jail { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); padding: 8px 26px 4px; border-radius: 12px; background: #14202ad0; color: #fff; text-align: center; pointer-events: none; }
+#jail { position: fixed; left: 50%; top: 116px; transform: translateX(-50%); padding: 8px 26px 4px; border-radius: 12px; background: #14202ad0; color: #fff; text-align: center; pointer-events: none; }
 #jail b { display: block; font-size: 52px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 #water-marker { background: #1f6fb5; color: #fff; border-color: #fff; }
 .marker { position: fixed; left: 0; top: 0; padding: 3px 12px; border-radius: 14px; border: 2px solid; font-weight: bold; white-space: nowrap; pointer-events: none; }
@@ -60,3 +60,31 @@ button:hover { background: #185a94; }
 #chat-log p { align-self: flex-start; max-width: 100%; margin: 0; padding: 3px 10px; border-radius: 8px; background: #14202aa0; color: #fff; overflow-wrap: anywhere; }
 #chat-log .system { font-style: italic; color: #d5e6f0; }
 #chat-input { width: 100%; margin-top: 8px; padding: 9px 12px; border: 0; border-radius: 8px; background: #fff; pointer-events: auto; }
+
+#dirt-marker { background: #6b5433; color: #fff; border-color: #fff; }
+#rush-marker { background: #c8281e; color: #fff; border-color: #fff; }
+#corner { position: fixed; left: 14px; top: 14px; pointer-events: none; }
+#map { display: block; width: 170px; height: 170px; border-radius: 10px; border: 2px solid #ffffffc0; background: #14202aa0; }
+#cash-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 8px; height: 34px; }
+#cash { padding: 4px 14px; border-radius: 10px; background: #14202ab0; color: #ffe27a; font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.earned { padding: 4px 10px; border-radius: 10px; background: #1f7a43; color: #fff; font-weight: bold; white-space: nowrap; }
+.earned.loss { background: #a3302a; }
+#event { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); padding: 5px 18px; border-radius: 10px; background: #ffd24a; color: #3d1a0c; font-weight: bold; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+#foam { position: fixed; inset: -4%; opacity: 0; pointer-events: none; background-color: #f3fbffd8;
+  background-image: radial-gradient(circle, #fff 0 38%, #cfe9f6 40%, #ffffff00 43%), radial-gradient(circle, #fff 0 40%, #d9eef9 42%, #ffffff00 46%), radial-gradient(circle, #fff 0 36%, #c4e2f2 38%, #ffffff00 42%), radial-gradient(circle, #ffffffd0 0 45%, #ffffff00 48%);
+  background-size: 97px 91px, 61px 67px, 143px 137px, 37px 41px; }
+#result { max-height: calc(100vh - 32px); overflow-y: auto; }
+#result-awards { display: grid; gap: 6px; margin: 12px 0; padding: 0; list-style: none; text-align: left; }
+#result-awards li { padding: 7px 12px; border-radius: 8px; background: #fff3cc; overflow-wrap: anywhere; }
+#result-awards b { display: block; }
+#result-money { margin: 0 0 14px; font-weight: bold; }
+#shop { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
+#shop h2 { margin: 0; }
+#shop > p { margin: 4px 0 12px; }
+#shop-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; margin-bottom: 20px; text-align: left; }
+#shop h3 { margin: 0 0 6px; font-size: 16px; }
+#shop ul { margin: 0; padding: 0; list-style: none; }
+#shop li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #d5dfe6; }
+#shop li span { display: block; font-size: 14px; color: #51626f; }
+#shop li button { flex: none; min-width: 108px; padding: .4em .8em; font-size: 15px; }
+#shop button:disabled { background: #e3eaef; color: #51626f; cursor: default; }

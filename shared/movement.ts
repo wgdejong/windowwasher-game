@@ -1,7 +1,8 @@
 // Bewegingsregels. De server beslist; de client draait dezelfde code vooruit zodat lopen direct reageert.
-import { CLIMB_SPEED, CLIMB_TOP, climbZ } from './ladder.ts';
+import { SHOES_FASTER } from './gear.ts';
+import { CLIMB_SPEED, CLIMB_TOP, climbSpot } from './ladder.ts';
 import { HELD, JAIL } from './stone.ts';
-import { BOUNDS, colliders, panes } from './street.ts';
+import { CENTER, colliders, EDGE, panes } from './street.ts';
 
 export const TICK_RATE = 30;
 export const DT = 1 / TICK_RATE;
@@ -21,12 +22,14 @@ export interface MoveState {
   carry: boolean;
   /** Door de politie vastgehouden, zie HELD. */
   held: number;
+  /** Niveau van de schoenen uit de winkel. */
+  shoes: number;
 }
 
 export const NO_INPUT: MoveInput = { mx: 0, mz: 0, run: false, jump: false };
 
 export function newState(x: number, z: number): MoveState {
-  return { x, y: 0, z, yaw: 0, vy: 0, kx: 0, kz: 0, stun: 0, ladder: -1, carry: false, held: HELD.free };
+  return { x, y: 0, z, yaw: 0, vy: 0, kx: 0, kz: 0, stun: 0, ladder: -1, carry: false, held: HELD.free, shoes: 0 };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -49,10 +52,9 @@ function groundHeight(x: number, z: number, y: number) {
 /** Op een ladder telt alleen naar de gevel toe (omhoog) of ervan af (omlaag). Springen is loslaten. */
 function climb(s: MoveState, input: MoveInput) {
   const p = panes[s.ladder]!;
-  const up = clamp(input.mz * p.side, -1, 1);
+  const up = clamp(input.mx * Math.sin(p.yaw) + input.mz * Math.cos(p.yaw), -1, 1);
   s.y = clamp(s.y + up * CLIMB_SPEED * DT, 0, CLIMB_TOP);
-  s.x = p.x;
-  s.z = climbZ(p, s.y);
+  Object.assign(s, climbSpot(p, s.y));
   s.vy = s.kx = s.kz = 0;
   if (input.jump || (s.y === 0 && up < 0)) s.ladder = -1;
 }
@@ -77,7 +79,7 @@ export function step(s: MoveState, input: MoveInput) {
   const len = Math.hypot(mx, mz);
   if (len > 1) { mx /= len; mz /= len; }
   const free = s.stun <= 0;
-  const speed = free ? (input.run && !s.carry ? RUN : WALK) : 0;
+  const speed = free ? (input.run && !s.carry ? RUN : WALK) * (SHOES_FASTER[s.shoes] ?? 1) : 0;
 
   if (free && len > 0.05) {
     const d = angleDelta(s.yaw, Math.atan2(mx, mz));
@@ -119,6 +121,6 @@ export function step(s: MoveState, input: MoveInput) {
       else s.z = b.maxZ + RADIUS;
     }
   }
-  s.x = clamp(s.x, -BOUNDS.x, BOUNDS.x);
-  s.z = clamp(s.z, -BOUNDS.z, BOUNDS.z);
+  s.x = clamp(s.x, CENTER.x - EDGE, CENTER.x + EDGE);
+  s.z = clamp(s.z, CENTER.z - EDGE, CENTER.z + EDGE);
 }

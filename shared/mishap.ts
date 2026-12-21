@@ -1,5 +1,5 @@
 // Tegenslag: een vogel die een schoon raam bevuilt en een hond die je omver loopt. Plus de emotes.
-import { CELL, type Pane } from './street.ts';
+import { CELL, relative, type Pane } from './street.ts';
 
 /** Zoveel seconden na de aankondiging is het raak; tot die tijd kun je de vogel wegjagen. */
 export const BIRD_WAIT = 6;
@@ -24,6 +24,9 @@ export function splat(cells: Uint8Array, p: Pane, u: number) {
 }
 
 /** Sta je dicht genoeg bij dit raam om de vogel erboven weg te jagen? */
-export const nearBird = (p: Pane, x: number, z: number, slack = 0) => Math.abs(x - p.x) < 3 + slack && z * p.side > 4.5 - slack;
+export const nearBird = (p: Pane, x: number, z: number, slack = 0) => {
+  const { right, out } = relative(p, x, z);
+  return Math.abs(right) < 3 + slack && out > 0 && out < 4 + slack;
+};
 
 export const EMOTES = ['zwaaien', 'juichen', 'dansen', 'uitlachen'] as const;

@@ -2,22 +2,22 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DT, newState, NO_INPUT, RADIUS, step, TICK_RATE } from '../shared/movement.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
-import { BOUNDS, colliders, FACADE_Z, spawnPoint } from '../shared/street.ts';
+import { CENTER, colliders, EDGE, FACADE_Z, spawnPoint, turn } from '../shared/street.ts';
 import { Room } from '../server/room.ts';
 
 const go = (mx: number, mz: number, run = false, jump = false) => ({ mx, mz, run, jump });
 
 test('je loopt niet door een gevel heen', () => {
-  const s = newState(-19.5, 6.5);
+  const s = newState(-15.5, 6.5);
   for (let i = 0; i < 90; i++) step(s, go(0, 1, true));
   assert.ok(Math.abs(s.z - (FACADE_Z - RADIUS)) < 0.001, `z = ${s.z}`);
 });
 
 test('een heg houdt je tegen, maar je kunt eroverheen springen', () => {
-  const walk = newState(-29.5, 7.5), jump = newState(-29.5, 7.5);
+  const walk = newState(-13.5, 7.5), jump = newState(-13.5, 7.5);
   for (let i = 0; i < 60; i++) { step(walk, go(1, 0, true)); step(jump, go(1, 0, true, true)); }
-  assert.ok(walk.x < -28.5, `lopen: ${walk.x}`);
-  assert.ok(jump.x > -27.5, `springen: ${jump.x}`);
+  assert.ok(walk.x < -12.5, `lopen: ${walk.x}`);
+  assert.ok(jump.x > -11.5, `springen: ${jump.x}`);
 });
 
 test('schuin lopen of te grote invoer gaat niet sneller', () => {
@@ -29,14 +29,14 @@ test('schuin lopen of te grote invoer gaat niet sneller', () => {
 test('willekeurig rondlopen en geduwd worden eindigt nooit in een muur of buiten de wereld', () => {
   let seed = 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let run = 0; run < 30; run++) {
-    const s = newState(spawnPoint(run % 6).x, spawnPoint(run % 6).z);
+  for (let run = 0; run < 40; run++) {
+    const start = run % 2 ? spawnPoint(run % 6) : turn(run / 2 % 4, 0, run % 4 ? 0 : 20), s = newState(start.x, start.z);
     let input = NO_INPUT;
     for (let i = 0; i < 1500; i++) {
       if (i % 20 === 0) input = go(rnd() * 2 - 1, rnd() * 2 - 1, rnd() > 0.3, rnd() > 0.6);
       if (i % 97 === 0) { s.kx = (rnd() - 0.5) * 22; s.kz = (rnd() - 0.5) * 22; s.vy = 4; }
       step(s, input);
-      assert.ok(Math.abs(s.x) <= BOUNDS.x && Math.abs(s.z) <= BOUNDS.z && s.y >= 0);
+      assert.ok(Math.abs(s.x - CENTER.x) <= EDGE && Math.abs(s.z - CENTER.z) <= EDGE && s.y >= 0);
       const inside = colliders.find((b) => s.y < b.h - 0.06 && s.x > b.minX + 0.01 && s.x < b.maxX - 0.01 && s.z > b.minZ + 0.01 && s.z < b.maxZ - 0.01);
       assert.equal(inside, undefined, `in obstakel bij ${s.x}, ${s.y}, ${s.z}`);
     }

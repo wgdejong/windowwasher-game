@@ -3,22 +3,31 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  BLOCK_STARTS, FACADE_Z, HEDGE, HOUSE_D, HOUSE_H, HOUSE_W, HOUSES_PER_BLOCK, houses, props, ROAD_Z, SIDEWALK_Z, taps, type Prop,
+  CENTER, EDGE, FACADE_Z, HALF, HEDGE, HOUSE_D, HOUSE_H, HOUSE_W, houses, props, ROAD_Z, rows, SIDEWALK_Z, STATION, STREETS, taps, turn, van, type Prop,
 } from '../../shared/street.ts';
+import type { EventKind } from '../../shared/protocol.ts';
 import { createMaterials, type Materials } from './materials.ts';
 import { stonePiles } from '../../shared/stone.ts';
+import { buildStation } from './station.ts';
 import type { Level } from './view.ts';
 
 type Mat = keyof Materials;
 
-/** Verzamelt losse vormen per materiaal en voegt ze samen, zodat tekenen snel blijft. */
-class Builder {
+/** Draait iets uit straat `k` naar zijn plek in de wereld. */
+const turned = (k: number) => new THREE.Matrix4().makeTranslation(CENTER.x, 0, CENTER.z)
+  .multiply(new THREE.Matrix4().makeRotationY(k * Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-CENTER.x, 0, -CENTER.z));
+
+/** Verzamelt losse vormen per materiaal en voegt ze samen, zodat tekenen snel blijft. Met een straat erbij draait hij alles mee. */
+export class Builder {
   private parts = new Map<Mat, THREE.BufferGeometry[]>();
+  private at: THREE.Matrix4 | null;
+  constructor(street = 0) { this.at = street ? turned(street) : null; }
 
   add(mat: Mat, geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, x = 0, y = 0, z = 0, rotY = 0) {
     const g = geo.index ? geo.toNonIndexed() : geo;
     if (rotY) g.rotateY(rotY);
     g.translate(x, y, z);
+    if (this.at) g.applyMatrix4(this.at);
     const pos = g.attributes.position!, nor = g.attributes.normal!, n = pos.count;
     const c = new THREE.Color(color), colors = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
@@ -64,6 +73,8 @@ const rnd = () => {
 
 /** Losse blaadjes op een oppervlak. De belichting volgt de vorm eronder, dat oogt zacht en vol. */
 class Leaves {
+  private at: THREE.Matrix4 | null;
+  constructor(street = 0) { this.at = street ? turned(street) : null; }
   private pos: number[] = [];
   private nor: number[] = [];
   private col: number[] = [];
@@ -103,6 +114,7 @@ class Leaves {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.at) g.applyMatrix4(this.at);
     const m = new THREE.Mesh(g, material);
     m.castShadow = m.receiveShadow = true;
     return m;
@@ -119,9 +131,10 @@ const LEAF = ['#4e9a3c', '#6bb043', '#3d8a45'].map((c) => new THREE.Color(c));
 const PETAL = ['#ffffff', '#f9c62e', '#ee63a8', '#ea4335'];
 const WHITE = '#e6e2d8', ZINC = '#9aa5ad';
 
-function buildHouses(solid: Builder, flat: Builder) {
-  for (const side of [1, -1]) for (const start of BLOCK_STARTS) {
-    const len = HOUSE_W * HOUSES_PER_BLOCK, mid = start + len / 2, z = side * (FACADE_Z + HOUSE_D / 2);
+function buildHouses(k: number, solid: Builder, flat: Builder) {
+  for (const row of rows) {
+    if (row.k !== k) continue;
+    const { side, a: start } = row, len = HOUSE_W * row.count, mid = start + len / 2, z = side * (FACADE_Z + HOUSE_D / 2);
     const prism = (half: number, top: number, depth: number) => new THREE.ExtrudeGeometry(
       new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(half, 0), new THREE.Vector2(0, top)]), { depth, bevelEnabled: false });
     solid.add('roof', prism(HOUSE_D / 2 + 0.35, 2.7, len + 0.4), bright('#b04a36', 1.5), start - 0.2, HOUSE_H, z, Math.PI / 2);
@@ -133,12 +146,23 @@ function buildHouses(solid: Builder, flat: Builder) {
     for (const x of [start + 0.14, start + len - 0.14]) solid.add('metal', new THREE.CylinderGeometry(0.05, 0.05, HOUSE_H, 10), ZINC, x, HOUSE_H / 2, side * (FACADE_Z - 0.08));
   }
 
-  for (const h of houses) {
+  for (const house of houses) {
+    if (house.k !== k) continue;
+    const h = { ...house, x: house.a }; // hier telt alleen de plek in de eigen straat
     const s = h.side, front = s * FACADE_Z, out = -s, dx = h.x + 1.8;
     const on = (mat: Mat, c: THREE.ColorRepresentation, w: number, hh: number, d: number, x: number, y: number, lift: number) => solid.box(mat, c, w, hh, d, x, y, front + out * lift);
     solid.box('brick', BRICK[h.variant]!, HOUSE_W, HOUSE_H, HOUSE_D, h.x, HOUSE_H / 2, s * (FACADE_Z + HOUSE_D / 2));
     on('paving', bright('#9b938a', 1.3), HOUSE_W, 0.4, 0.06, h.x, 0.2, 0.03);
     on('matte', '#ddd6c8', HOUSE_W, 0.12, 0.05, h.x, 2.95, 0.025);
+    // De achterkant kijkt uit op de binnentuin.
+    if (s > 0) {
+      const back = FACADE_Z + HOUSE_D;
+      for (const [u, y, w, hh] of [[-1.4, 4.3, 1.4, 1.2], [1.4, 4.3, 1.4, 1.2], [-1, 1.2, 2.6, 2.1]] as const) {
+        solid.box('paint', WHITE, w + 0.22, hh + 0.22, 0.1, h.x + u, y, back + 0.03);
+        solid.box('glass', '#4d6c7e', w, hh, 0.06, h.x + u, y, back + 0.07);
+        solid.box('paint', WHITE, 0.07, hh, 0.05, h.x + u, y, back + 0.1);
+      }
+    }
     // Schoorsteen met potten
     const cz = s * (FACADE_Z + HOUSE_D / 2);
     solid.box('brick', BRICK[(h.variant + 2) % 5]!, 0.7, 1.4, 0.7, h.x + 2.2, HOUSE_H + 2.6, cz);
@@ -260,7 +284,7 @@ function buildSigns() {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  const material = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.3, depthWrite: false }), van = props[0]!;
+  const material = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.3, depthWrite: false });
   return [1, -1].map((s) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 0.78), material);
     m.position.set(van.x - 0.7, 1.5, van.z + s * 1.012);
@@ -272,9 +296,9 @@ function buildSigns() {
 function buildTree(p: Prop, solid: Builder, materials: Materials) {
   seed = p.variant * 991 + 7;
   const bark = bright('#8a6346', 1.4);
-  solid.add('wood', new THREE.CylinderGeometry(0.11, 0.2, 3, 12), bark, p.x, 1.5, p.z);
-  solid.add('wood', new THREE.CylinderGeometry(0.19, 0.34, 0.25, 12), bark, p.x, 0.12, p.z);
-  solid.box('matte', '#6b4f3a', 1.1, 0.04, 1.1, p.x, 0.045, p.z);
+  solid.add('wood', new THREE.CylinderGeometry(0.11, 0.2, 3, 12), bark, p.a, 1.5, p.b);
+  solid.add('wood', new THREE.CylinderGeometry(0.19, 0.34, 0.25, 12), bark, p.a, 0.12, p.b);
+  solid.box('matte', '#6b4f3a', 1.1, 0.04, 1.1, p.a, 0.045, p.b);
   // De kruin is een los object, zodat hij verborgen kan worden als hij het zicht op een klimmer blokkeert.
   const crown = new THREE.Group(), core = new Builder(), leaves = new Leaves();
   for (let i = 0; i < 7; i++) {
@@ -288,20 +312,127 @@ function buildTree(p: Prop, solid: Builder, materials: Materials) {
   return crown;
 }
 
-function buildStreet(materials: Materials) {
-  const solid = new Builder(), flat = new Builder(), green = new Leaves(), crowns: THREE.Group[] = [], LEN = 160;
+/** Alles van één straat, in de eigen richting van die straat; de bouwers draaien het op zijn plek. */
+function buildOneStreet(k: number, materials: Materials) {
+  const solid = new Builder(k), flat = new Builder(k), green = new Leaves(k), crowns: THREE.Group[] = [];
 
-  flat.box('grass', bright('#79bd48', 1.15), 260, 0.2, 260, 0, -0.1, 0);
-  flat.box('asphalt', bright('#666c74', 1.25), LEN, 0.2, ROAD_Z * 2, 0, -0.08, 0);
-  for (const s of [1, -1]) {
-    flat.box('paving', bright('#c9c2b6', 1.35), LEN, 0.2, SIDEWALK_Z - ROAD_Z, 0, -0.05, s * (ROAD_Z + SIDEWALK_Z) / 2);
-    flat.round('matte', '#d9d5cb', LEN, 0.2, 0.2, 0.03, 0, -0.035, s * ROAD_Z);
-    flat.box('matte', '#8b8f93', LEN, 0.2, 0.28, 0, -0.076, s * (ROAD_Z - 0.24));
+  // De stukken grijpen als een molentje in elkaar, zodat ze samen het rondje vullen zonder te overlappen.
+  const strip = (mat: Mat, c: THREE.ColorRepresentation, a0: number, a1: number, h: number, w: number, y: number, b: number) => flat.box(mat, c, a1 - a0, h, w, (a0 + a1) / 2, y, b);
+  const R = HALF + ROAD_Z, r = HALF - ROAD_Z, W = SIDEWALK_Z - ROAD_Z, mid = (ROAD_Z + SIDEWALK_Z) / 2, stone = bright('#c9c2b6', 1.35);
+  strip('asphalt', bright('#666c74', 1.25), -R, r, 0.2, ROAD_Z * 2, -0.08, 0);
+  strip('paving', stone, -R - W, R, 0.2, W, -0.05, -mid);
+  strip('paving', stone, -r, r - W, 0.2, W, -0.05, mid);
+  for (const [half, b] of [[R, -ROAD_Z], [r, ROAD_Z]] as const) {
+    flat.round('matte', '#d9d5cb', half * 2, 0.2, 0.2, 0.03, 0, -0.035, b);
+    strip('matte', '#8b8f93', -half + (b > 0 ? 0 : 0.24), half - (b > 0 ? 0 : 0.24), 0.2, 0.28, -0.076, b - Math.sign(b) * 0.24);
   }
-  for (let x = -78; x < 80; x += 4) flat.box('matte', '#d9d9d2', 1.8, 0.2, 0.14, x, -0.074, 0);
-  for (const [x, z] of [[-12, 1.2], [8, -1.3], [26, 0.9]] as const) flat.add('metal', new THREE.CylinderGeometry(0.36, 0.36, 0.02, 28), '#5a6167', x, 0.025, z);
+  for (let a = -20; a <= 20; a += 4) flat.box('matte', '#d9d9d2', 1.8, 0.2, 0.14, a, -0.074, 0);
+  for (const [a, b] of [[-12, 1.2], [8, -1.3]] as const) flat.add('metal', new THREE.CylinderGeometry(0.36, 0.36, 0.02, 28), '#5a6167', a, 0.025, b);
 
-  buildHouses(solid, flat);
+  buildHouses(k, solid, flat);
+  if (k === STATION.k) buildStation(solid, flat);
+
+  for (const t of taps) {
+    if (t.k !== k) continue;
+    const out = -t.side, x = t.a, z = t.side * FACADE_Z;
+    solid.add('metal', new THREE.CylinderGeometry(0.035, 0.035, 0.9, 12), '#c9744a', x, 0.45, z + out * 0.07);
+    solid.add('metal', new THREE.CylinderGeometry(0.045, 0.045, 0.28, 12).rotateX(Math.PI / 2), '#e0ad4b', x, 0.88, z + out * 0.17);
+    solid.add('metal', new THREE.CylinderGeometry(0.03, 0.04, 0.12, 12), '#e0ad4b', x, 0.82, z + out * 0.29);
+    solid.add('gloss', new THREE.TorusGeometry(0.09, 0.025, 10, 20).rotateX(Math.PI / 2), '#2f9fe0', x, 0.98, z + out * 0.17);
+    // Blauw bordje met een witte druppel, zodat je de kraan vanaf de straat ziet.
+    solid.round('paint', '#ffffff', 0.5, 0.5, 0.04, 0.02, x, 1.5, z + out * 0.03);
+    solid.round('paint', '#1f78d1', 0.44, 0.44, 0.04, 0.02, x, 1.5, z + out * 0.045);
+    solid.add('paint', new THREE.SphereGeometry(0.1, 20, 12).scale(1, 1, 0.2), '#ffffff', x, 1.45, z + out * 0.07);
+    solid.add('paint', new THREE.ConeGeometry(0.088, 0.19, 20).scale(1, 1, 0.2), '#ffffff', x, 1.59, z + out * 0.07);
+    solid.round('paving', bright('#8d979e', 1.3), 0.46, 0.1, 0.46, 0.03, x, 0.06, z + out * 0.32);
+  }
+
+  seed = 42 + k;
+  for (const p of props) {
+    if (p.k !== k) continue;
+    const { a, b } = p, out = Math.sign(b);
+    if (p.kind === 'car' || p.kind === 'van') buildVehicle(solid, { ...p, x: a, z: b });
+    else if (p.kind === 'tree') crowns.push(buildTree(p, solid, materials));
+    else if (p.kind === 'lamp') {
+      solid.add('metal', new THREE.CylinderGeometry(0.05, 0.08, 4.5, 14), '#4c5963', a, 2.25, b);
+      solid.add('metal', new THREE.CylinderGeometry(0.11, 0.13, 0.5, 14), '#3d4850', a, 0.25, b);
+      solid.add('metal', new THREE.TorusGeometry(0.45, 0.035, 8, 20, Math.PI / 2).rotateY(-out * Math.PI / 2), '#4c5963', a, 4.48, b - out * 0.45);
+      solid.round('metal', '#3d4850', 0.28, 0.12, 0.62, 0.05, a, 4.94, b - out * 0.7);
+      solid.round('gloss', '#fff3c4', 0.2, 0.06, 0.48, 0.03, a, 4.87, b - out * 0.7);
+    } else if (p.kind === 'bin') {
+      const c = p.variant ? '#4d5560' : '#2f7d4a';
+      solid.round('paint', c, 0.54, 0.86, 0.54, 0.06, a, 0.52, b);
+      solid.round('paint', bright(c, 0.7), 0.6, 0.1, 0.64, 0.04, a, 0.99, b);
+      solid.box('matte', '#23272b', 0.46, 0.05, 0.06, a, 0.93, b + out * 0.32);
+      for (const o of [-0.22, 0.22]) solid.add('matte', new THREE.CylinderGeometry(0.1, 0.1, 0.06, 16).rotateZ(Math.PI / 2), '#1f2226', a + o, 0.1, b + out * 0.24);
+    } else if (p.kind === 'bench') {
+      for (const o of [-0.15, 0.02, 0.19]) solid.box('wood', bright('#b9834d', 1.3), 1.8, 0.05, 0.14, a, 0.46, b + o);
+      for (const y of [0.68, 0.86]) solid.box('wood', bright('#b9834d', 1.3), 1.8, 0.13, 0.05, a, y, b - 0.27);
+      for (const o of [-0.75, 0.75]) { solid.box('metal', '#3d4850', 0.06, 0.46, 0.44, a + o, 0.23, b); solid.box('metal', '#3d4850', 0.06, 0.55, 0.05, a + o, 0.68, b - 0.24); }
+    } else if (p.kind === 'fountain') buildFountain(solid, flat, a, b);
+    else {
+      solid.box('leaf', bright('#3f8038', 0.5), HEDGE.w - 0.06, HEDGE.h - 0.04, HEDGE.d - 0.06, a, HEDGE.h / 2 - 0.02, b);
+      green.hedge(a, b, HEDGE.w, HEDGE.h, HEDGE.d, 110, 0.07, LEAF[0]!);
+    }
+  }
+
+  // Rand van de speelwereld: een schutting achter de steeg en hagen om de plantsoentjes in de hoeken.
+  const edge = HALF - EDGE - 0.45, corner = EDGE + 0.8;
+  solid.box('wood', bright('#c08d58', 1.3), 6, 1.8, 0.08, 0, 0.95, edge);
+  solid.box('wood', bright('#a9773f', 1.3), 6, 0.08, 0.18, 0, 1.88, edge);
+  for (const s of [1, -1]) {
+    const w = corner - HALF, m = s * (corner + HALF) / 2;
+    solid.box('leaf', bright('#3f8040', 0.5), w - 0.06, 1.66, 0.74, m, 0.83, edge);
+    green.hedge(m, edge, w, 1.7, 0.8, 45, 0.11, LEAF[2]!);
+    // Struiken waar de hond uit komt.
+    for (const [a, b, q] of [[s * (HALF + 13.2), -15.6, 0.8], [s * (HALF + 11.8), -15.9, 0.6]] as const) {
+      solid.add('leaf', new THREE.IcosahedronGeometry(q * 0.94, 3), bright('#3f8038', 0.5), a, q * 0.5, b);
+      green.ball(a, q * 0.5, b, q, 260, 0.13, LEAF[1]!);
+    }
+  }
+  return { objects: [...solid.meshes(materials, true), ...flat.meshes(materials, false), green.mesh(materials.leaf)], crowns };
+}
+
+/** Bakje met een beeld in het midden: een reuzenspons waar water uit komt. */
+function buildFountain(solid: Builder, flat: Builder, x: number, z: number) {
+  const ring = (r0: number, r1: number, h: number) => new THREE.LatheGeometry([new THREE.Vector2(r0, 0), new THREE.Vector2(r0, h), new THREE.Vector2(r1, h), new THREE.Vector2(r1, 0)].reverse(), 40);
+  flat.add('paving', new THREE.CylinderGeometry(3.3, 3.3, 0.1, 48), bright('#d2c6b4', 1.3), x, -0.02, z);
+  solid.add('paving', ring(1.32, 1.65, 0.55), bright('#c4beb2', 1.4), x, 0, z);
+  solid.add('glass', new THREE.CylinderGeometry(1.33, 1.33, 0.06, 40), '#6fc3e6', x, 0.38, z);
+  solid.add('paving', new THREE.CylinderGeometry(0.28, 0.42, 1.1, 20), bright('#c4beb2', 1.4), x, 0.55, z);
+  solid.round('matte', '#f8cf45', 0.95, 0.42, 0.6, 0.1, x, 1.32, z);
+  solid.round('matte', '#3f9a5f', 0.95, 0.14, 0.6, 0.05, x, 1.58, z);
+}
+
+/** Huisnummers op één gezamenlijk plaatje. */
+function buildNumbers() {
+  const COLS = 8, ROWS = Math.ceil(houses.length / COLS), S = 64, canvas = document.createElement('canvas');
+  canvas.width = COLS * S;
+  canvas.height = ROWS * S;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = '#1b4e8c';
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.fillStyle = '#ffffff';
+  c.font = 'bold 38px "Trebuchet MS", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  const parts = houses.map((h) => {
+    const i = h.id % COLS, j = Math.floor(h.id / COLS);
+    c.fillText(String(h.id + 1), (i + 0.5) * S, (j + 0.54) * S);
+    const g = new THREE.PlaneGeometry(0.34, 0.34), uv = g.attributes.uv!;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (i + uv.getX(k)) / COLS, 1 - (j + 1 - uv.getY(k)) / ROWS);
+    const p = turn(h.k, h.a + 1.8 + 0.92, h.side * (FACADE_Z - 0.05));
+    return g.rotateY(h.yaw + Math.PI).translate(p.x, 1.62, p.z);
+  });
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ map, roughness: 0.4 }));
+}
+
+function buildStreet(materials: Materials) {
+  const solid = new Builder(), flat = new Builder(), green = new Leaves(), streets = STREETS.map((k) => buildOneStreet(k, materials));
+  flat.box('grass', bright('#79bd48', 1.15), 320, 0.2, 320, CENTER.x, -0.1, CENTER.z);
 
   seed = 7;
   for (const s of stonePiles) {
@@ -310,68 +441,23 @@ function buildStreet(materials: Materials) {
       solid.add('matte', new THREE.DodecahedronGeometry(r).scale(1.15, 0.85, 1), bright('#98938a', 0.8 + rnd() * 0.5), s.x + Math.cos(a) * d, i < 6 ? r * 0.7 : 0.3 + r * 0.5, s.z + Math.sin(a) * d);
     }
   }
-
-  for (const t of taps) {
-    const out = -t.side;
-    solid.add('metal', new THREE.CylinderGeometry(0.035, 0.035, 0.9, 12), '#c9744a', t.x, 0.45, t.z + out * 0.07);
-    solid.add('metal', new THREE.CylinderGeometry(0.045, 0.045, 0.28, 12).rotateX(Math.PI / 2), '#e0ad4b', t.x, 0.88, t.z + out * 0.17);
-    solid.add('metal', new THREE.CylinderGeometry(0.03, 0.04, 0.12, 12), '#e0ad4b', t.x, 0.82, t.z + out * 0.29);
-    solid.add('gloss', new THREE.TorusGeometry(0.09, 0.025, 10, 20).rotateX(Math.PI / 2), '#2f9fe0', t.x, 0.98, t.z + out * 0.17);
-    // Blauw bordje met een witte druppel, zodat je de kraan vanaf de straat ziet.
-    solid.round('paint', '#ffffff', 0.5, 0.5, 0.04, 0.02, t.x, 1.5, t.z + out * 0.03);
-    solid.round('paint', '#1f78d1', 0.44, 0.44, 0.04, 0.02, t.x, 1.5, t.z + out * 0.045);
-    solid.add('paint', new THREE.SphereGeometry(0.1, 20, 12).scale(1, 1, 0.2), '#ffffff', t.x, 1.45, t.z + out * 0.07);
-    solid.add('paint', new THREE.ConeGeometry(0.088, 0.19, 20).scale(1, 1, 0.2), '#ffffff', t.x, 1.59, t.z + out * 0.07);
-    solid.round('paving', bright('#8d979e', 1.3), 0.46, 0.1, 0.46, 0.03, t.x, 0.06, t.z + out * 0.32);
-  }
-
-  seed = 42;
-  for (const p of props) {
-    if (p.kind === 'car' || p.kind === 'van') buildVehicle(solid, p);
-    else if (p.kind === 'tree') crowns.push(buildTree(p, solid, materials));
-    else if (p.kind === 'lamp') {
-      const s = Math.sign(p.z);
-      solid.add('metal', new THREE.CylinderGeometry(0.05, 0.08, 4.5, 14), '#4c5963', p.x, 2.25, p.z);
-      solid.add('metal', new THREE.CylinderGeometry(0.11, 0.13, 0.5, 14), '#3d4850', p.x, 0.25, p.z);
-      solid.add('metal', new THREE.TorusGeometry(0.45, 0.035, 8, 20, Math.PI / 2).rotateY(-s * Math.PI / 2), '#4c5963', p.x, 4.48, p.z - s * 0.45);
-      solid.round('metal', '#3d4850', 0.28, 0.12, 0.62, 0.05, p.x, 4.94, p.z - s * 0.7);
-      solid.round('gloss', '#fff3c4', 0.2, 0.06, 0.48, 0.03, p.x, 4.87, p.z - s * 0.7);
-    } else if (p.kind === 'bin') {
-      const c = p.variant ? '#4d5560' : '#2f7d4a', s = Math.sign(p.z);
-      solid.round('paint', c, 0.54, 0.86, 0.54, 0.06, p.x, 0.52, p.z);
-      solid.round('paint', bright(c, 0.7), 0.6, 0.1, 0.64, 0.04, p.x, 0.99, p.z);
-      solid.box('matte', '#23272b', 0.46, 0.05, 0.06, p.x, 0.93, p.z + s * 0.32);
-      for (const o of [-0.22, 0.22]) solid.add('matte', new THREE.CylinderGeometry(0.1, 0.1, 0.06, 16).rotateZ(Math.PI / 2), '#1f2226', p.x + o, 0.1, p.z + s * 0.24);
-    } else {
-      solid.box('leaf', bright('#3f8038', 0.5), HEDGE.w - 0.06, HEDGE.h - 0.04, HEDGE.d - 0.06, p.x, HEDGE.h / 2 - 0.02, p.z);
-      green.hedge(p.x, p.z, HEDGE.w, HEDGE.h, HEDGE.d, 110, 0.07, LEAF[0]!);
-    }
-  }
-
-  // Rand van de speelwereld: hagen aan de uiteinden en schuttingen achter de steegjes.
-  for (const s of [1, -1]) {
-    solid.box('leaf', bright('#3f8040', 0.5), 0.74, 1.66, 34.6, s * 39.8, 0.83, 0);
-    green.hedge(s * 39.8, 0, 0.8, 1.7, 34.6, 45, 0.11, LEAF[2]!);
-    for (const [x, w] of [[0, 8], [-36.9, 5.8], [36.9, 5.8]] as const) {
-      solid.box('wood', bright('#c08d58', 1.3), w, 1.8, 0.08, x, 0.95, s * 16.75);
-      solid.box('wood', bright('#a9773f', 1.3), w, 0.08, 0.18, x, 1.88, s * 16.75);
-    }
-  }
-  for (let i = 0; i < 46; i++) {
-    const a = (i / 46) * Math.PI * 2, r = 55 + noise(i) * 30, size = 2.5 + noise(i + 50) * 2.5, c = LEAF[i % 3]!;
+  for (let i = 0; i < 52; i++) {
+    const a = (i / 52) * Math.PI * 2, r = 70 + noise(i) * 28, size = 2.8 + noise(i + 50) * 2.8, c = LEAF[i % 3]!;
     for (let k = 0; k < 3; k++) {
-      const q = size * (1 - k * 0.2), x = Math.cos(a) * r + (noise(i + k * 9) - 0.5) * size * 1.3, z = Math.sin(a) * r + (noise(i + k * 5 + 3) - 0.5) * size * 1.3, y = size * (0.6 + k * 0.45);
-      solid.add('leaf', new THREE.IcosahedronGeometry(q * 0.95, 3), c.clone().multiplyScalar(0.55), x, y, z);
-      green.ball(x, y, z, q, 170, 0.42, c);
+      const q = size * (1 - k * 0.2), x = CENTER.x + Math.cos(a) * r + (noise(i + k * 9) - 0.5) * size * 1.3, z = CENTER.z + Math.sin(a) * r + (noise(i + k * 5 + 3) - 0.5) * size * 1.3, y = size * (0.6 + k * 0.45);
+      solid.add('leaf', new THREE.IcosahedronGeometry(q * 0.95, 2), c.clone().multiplyScalar(0.55), x, y, z);
+      green.ball(x, y, z, q, 130, 0.48, c);
     }
   }
-
-  return { objects: [...solid.meshes(materials, true), ...flat.meshes(materials, false), green.mesh(materials.leaf), ...crowns, ...buildSigns()], crowns };
+  return {
+    objects: [...solid.meshes(materials, true), ...flat.meshes(materials, false), green.mesh(materials.leaf), ...streets.flatMap((s) => [...s.objects, ...s.crowns]), ...buildSigns(), buildNumbers()],
+    crowns: streets.flatMap((s) => s.crowns),
+  };
 }
 
 /** Grassprieten in de tuinen en steegjes, die meewaaien in de wind. */
 function buildGrass(time: { value: number }) {
-  const MAX = 46000, up: number[] = [], pos: number[] = [];
+  const MAX = 21000, up: number[] = [], pos: number[] = [];
   // Elk vlak twee keer, met beide kijkrichtingen: zo blijft de belichting aan de achterkant gelijk aan die van de grond.
   const w = 0.014, quad: [number, number, number][] = [[-w, 0, 0], [w, 0, 0], [w * 0.7, 0.55, 0.12], [-w * 0.7, 0.55, 0.12], [0, 1, 0.4]];
   for (const tri of [[0, 1, 2], [0, 2, 3], [3, 2, 4]]) for (const order of [tri, [...tri].reverse()]) for (const i of order) { pos.push(...quad[i]!); up.push(0, 1, 0); }
@@ -384,31 +470,41 @@ function buildGrass(time: { value: number }) {
     shader.vertexShader = `uniform float time;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
       transformed.z += position.y * position.y * 0.35 * (0.4 + sin(time * 1.7 + instanceMatrix[3].x * 0.55 + instanceMatrix[3].z * 0.8));`);
   };
-  const mesh = new THREE.InstancedMesh(g, material, MAX), o = new THREE.Object3D(), c = new THREE.Color();
-  seed = 99;
-  for (let i = 0; i < MAX;) {
-    const garden = rnd() < 0.68, s = rnd() < 0.5 ? 1 : -1;
-    let x: number, z: number;
-    if (garden) {
-      const h = houses[Math.floor(rnd() * houses.length)]!, u = (rnd() - 0.5) * 5.6;
-      if (u > 1.14 && u < 2.46) continue; // tuinpad
-      x = h.x + u;
-      z = h.side * (SIDEWALK_Z + 0.03 + rnd() * (FACADE_Z - SIDEWALK_Z - 0.1));
-    } else {
-      const [mid, width] = ([[0, 7.8], [-36.6, 5], [36.6, 5]] as const)[Math.floor(rnd() * 3)]!;
-      x = mid + (rnd() - 0.5) * width;
-      z = s * (SIDEWALK_Z + 0.03 + rnd() * 11);
+  const o = new THREE.Object3D(), c = new THREE.Color();
+  /** Waar gras groeit, in straatmaten: van a tot a, van b tot b, en hoe vaak. */
+  const lawns: [number, number, number, number][] = [
+    [-3, 3, -16.2, -5.7], [27.2, 43, -16, -5.7], [5.6, 10.4, 5.7, 16.6], [10.6, 18.4, 5.7, 8.4], [-10.4, 10.4, 16.7, HALF],
+  ];
+  const meshes = STREETS.map((k) => {
+    const mesh = new THREE.InstancedMesh(g, material, MAX), here = houses.filter((h) => h.k === k);
+    seed = 99 + k;
+    for (let i = 0; i < MAX;) {
+      let a: number, b: number;
+      if (rnd() < 0.55) {
+        const h = here[Math.floor(rnd() * here.length)]!, u = (rnd() - 0.5) * 5.6;
+        if (u > 1.14 && u < 2.46) continue; // tuinpad
+        a = h.a + u;
+        b = h.side * (SIDEWALK_Z + 0.03 + rnd() * (FACADE_Z - SIDEWALK_Z - 0.1));
+      } else {
+        const [a0, a1, b0, b1] = lawns[[0, 1, 1, 2, 3, 4, 4][Math.floor(rnd() * 7)]!]!;
+        a = a0 + rnd() * (a1 - a0);
+        b = b0 + rnd() * (b1 - b0);
+        // De binnentuin is een kwart per straat, met een pleintje om de fontein.
+        if (b > 16.6 && (Math.abs(a) > HALF - b || Math.hypot(a, HALF - b) < 3.3)) continue;
+      }
+      const h = 0.07 + rnd() * 0.11, p = turn(k, a, b);
+      o.position.set(p.x, 0, p.z);
+      o.rotation.y = rnd() * Math.PI * 2;
+      o.scale.set(1, h, h);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+      mesh.setColorAt(i++, c.setHSL(0.25 + rnd() * 0.05, 0.5 + rnd() * 0.12, 0.36 + rnd() * 0.16));
     }
-    const h = 0.07 + rnd() * 0.11;
-    o.position.set(x, 0, z);
-    o.rotation.y = rnd() * Math.PI * 2;
-    o.scale.set(1, h, h);
-    o.updateMatrix();
-    mesh.setMatrixAt(i, o.matrix);
-    mesh.setColorAt(i++, c.setHSL(0.25 + rnd() * 0.05, 0.5 + rnd() * 0.12, 0.36 + rnd() * 0.16));
-  }
-  mesh.receiveShadow = true;
-  return { mesh, max: MAX };
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    return mesh;
+  });
+  return { meshes, max: MAX };
 }
 
 const HORIZON = '#cfeaf7', WHITE_LIGHT = new THREE.Color('#fff6e6');
@@ -502,6 +598,20 @@ function buildClouds() {
   return clouds;
 }
 
+const RAIN_H = 14;
+/** Twee lagen regenstrepen die boven elkaar aansluiten, rond de camera. */
+function buildRain() {
+  const pos: number[] = [];
+  for (let i = 0; i < 2400; i++) {
+    const a = Math.random() * Math.PI * 2, r = 1 + Math.sqrt(Math.random()) * 17, x = Math.cos(a) * r, z = Math.sin(a) * r, y = (Math.random() - 0.5) * RAIN_H;
+    pos.push(x, y, z, x + 0.07, y + 0.55, z + 0.03);
+  }
+  const g = new THREE.BufferGeometry(), group = new THREE.Group(), m = new THREE.LineBasicMaterial({ color: '#d8ecf7', transparent: true, depthWrite: false });
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  for (let i = 0; i < 2; i++) { const l = new THREE.LineSegments(g, m); l.frustumCulled = false; group.add(l); }
+  return group;
+}
+
 export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const materials = createMaterials(), wind = { value: 0 };
   scene.fog = new THREE.Fog(HORIZON, 55, 190);
@@ -518,7 +628,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   scene.add(sky);
 
   const street = buildStreet(materials), grass = buildGrass(wind), clouds = buildClouds(), sun = buildSun();
-  scene.add(...street.objects, grass.mesh, clouds, sun.group);
+  scene.add(...street.objects, ...grass.meshes, clouds, sun.group);
 
   const toSun = new THREE.Vector3(-0.55, 0.62, 0.56).normalize();
   const light = new THREE.DirectionalLight('#ffe6bd', 2.5);
@@ -538,13 +648,39 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const sight = new THREE.Line3(), nearest = new THREE.Vector3();
 
   const setLevel = (level: Level) => {
-    grass.mesh.count = Math.round(grass.max * level.grass);
+    for (const m of grass.meshes) m.count = Math.round(grass.max * level.grass);
     light.shadow.mapSize.setScalar(level.shadow);
     light.shadow.map?.dispose();
     light.shadow.map = null;
   };
 
+  // ---------- Weer ----------
+  const rain = buildRain();
+  scene.add(rain);
+  let weather: EventKind | null = null, wet = 0, hot = 0;
+  const calm = { fog: new THREE.Color(HORIZON), light: light.color.clone(), cloud: new THREE.Color('#ffffff') };
+  const mix = new THREE.Color(), fog = scene.fog as THREE.Fog, skyColor = (sky.material as THREE.MeshBasicMaterial).color, cloudMat = (clouds.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+  const updateWeather = (time: number, dt: number, camera: THREE.Camera) => {
+    const ease = 1 - Math.exp(-0.9 * dt);
+    wet += ((weather === 'storm' ? 1 : 0) - wet) * ease;
+    hot += ((weather === 'hitte' ? 1 : 0) - hot) * ease;
+    fog.color.copy(calm.fog).lerp(mix.set('#8d9ca7'), wet).lerp(mix.set('#f3dfb4'), hot * 0.8);
+    fog.near = 55 - wet * 35 - hot * 20;
+    fog.far = 190 - wet * 90;
+    skyColor.set('#ffffff').lerp(mix.setRGB(0.6, 0.5, 0.46), wet).lerp(mix.set('#ffe3b0'), hot * 0.7);
+    cloudMat.color.copy(calm.cloud).lerp(mix.set('#6b757e'), wet);
+    cloudMat.emissiveIntensity = 0.35 * (1 - wet);
+    light.color.copy(calm.light).lerp(mix.set('#ffb765'), hot * 0.6);
+    light.intensity = 2.5 - wet * 1.7 + hot * 0.6;
+    scene.environmentIntensity = 1.15 - wet * 0.35;
+    sun.group.scale.setScalar(1 + hot * 0.5 - wet * 0.4);
+    rain.visible = wet > 0.05;
+    rain.children.forEach((c, i) => { c.position.set(camera.position.x, camera.position.y + RAIN_H * (i - 0.5) - (time * 17 % RAIN_H), camera.position.z); });
+    ((rain.children[0] as THREE.LineSegments).material as THREE.LineBasicMaterial).opacity = wet * 0.5;
+  };
+
   const update = (time: number, dt: number, focus: THREE.Vector3, camera: THREE.Camera, climbing: boolean) => {
+    updateWeather(time, dt, camera);
     sight.set(focus, camera.position);
     for (const c of street.crowns) c.visible = !climbing || sight.closestPointToPoint(c.position, true, nearest).distanceTo(c.position) > 2.4;
     wind.value = time % 3600;
@@ -563,7 +699,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     for (const b of birds) {
       const dir = b.flock % 2 ? -1 : 1;
       const along = ((time * 6.5 + b.flock * 47) % 140) - 70 - b.back;
-      b.g.position.set(dir * along, 11 + b.flock * 2.5 + Math.sin(time * 0.8 + b.phase) * 0.5, b.flock * 7 - 7 + b.aside + Math.sin(along * 0.06) * 5);
+      b.g.position.set(dir * along, 11 + b.flock * 2.5 + Math.sin(time * 0.8 + b.phase) * 0.5, CENTER.z + b.flock * 14 - 14 + b.aside + Math.sin(along * 0.06) * 5);
       b.g.rotation.y = dir * Math.PI / 2;
       const flap = Math.sin(time * 11 + b.phase) * 0.7;
       b.wings[0]!.rotation.z = flap;
@@ -571,7 +707,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     }
   };
   const car = new Builder(), policeCar = new THREE.Group();
-  buildVehicle(car, { kind: 'car', x: 0, z: 0, variant: POLICE_PAINT });
+  buildVehicle(car, { kind: 'car', k: 0, a: 0, b: 0, x: 0, z: 0, variant: POLICE_PAINT });
   policeCar.add(...car.meshes(materials, true));
-  return { update, setLevel, policeCar };
+  return { update, setLevel, policeCar, setWeather: (kind: EventKind | null) => { weather = kind; } };
 }

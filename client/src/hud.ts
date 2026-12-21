@@ -83,11 +83,12 @@ export function showWater(level: number) {
 }
 
 /** Bordje dat ergens naar wijst. Plek in beeldpunten; aan de rand van het beeld komt er een pijl bij. */
-export function showMarker(id: 'water-marker' | 'bird-marker' | 'dog-marker' | 'police-marker', label: string, m: { x: number; y: number; meters: number } | null) {
+export function showMarker(id: 'water-marker' | 'bird-marker' | 'dog-marker' | 'police-marker' | 'dirt-marker' | 'rush-marker', label: string, m: { x: number; y: number; meters: number } | null) {
   const el = $(id);
   el.hidden = !m;
   if (!m) return;
-  const edge = 90, x = Math.max(edge, Math.min(innerWidth - edge, m.x)), y = Math.max(80, Math.min(innerHeight - (m.x > innerWidth - 300 ? 230 : 150), m.y));
+  // Langs de randen, maar niet over het kaartje linksboven of de uitleg rechtsonder.
+  const edge = 24 + label.length * 5 + 40, x = Math.max(edge, Math.min(innerWidth - edge, m.x)), y = Math.max(m.x < 330 ? 270 : 130, Math.min(innerHeight - (m.x > innerWidth - 300 ? 230 : 150), m.y));
   setText(el, `${m.x < edge ? '◀ ' : ''}${label} ${m.meters} m${m.x > innerWidth - edge ? ' ▶' : ''}`);
   el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
 }
@@ -103,6 +104,27 @@ export function blink() {
   $('fade').animate([{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' });
 }
 
+/** Balkje met de verrassing die nu bezig is; null als er niets is. */
+export function showEvent(text: string | null, left = 0) {
+  $('event').hidden = !text;
+  if (text) setText($('event'), `${text} ${clockText(left)}`);
+}
+/** Schuim in je ogen: het beeld trekt langzaam weer open. */
+export function foam() {
+  const el = $('foam');
+  el.getAnimations().forEach((a) => a.cancel());
+  el.style.backgroundPosition = Array.from({ length: 6 }, () => `${Math.round(Math.random() * 60)}px ${Math.round(Math.random() * 60)}px`).join(', ');
+  el.animate([{ opacity: 0.97, transform: 'translateY(0)' }, { opacity: 0.92, transform: 'translateY(2%)', offset: 0.45 }, { opacity: 0, transform: 'translateY(14%)' }], { duration: 3200, easing: 'ease-in' });
+}
+/** Een bedrag dat bij de kas omhoog zweeft. */
+export function showEarned(amount: number) {
+  const el = document.createElement('span');
+  el.className = amount < 0 ? 'earned loss' : 'earned';
+  el.textContent = `${amount < 0 ? '−' : '+'} € ${Math.abs(amount)}`;
+  $('cash-row').append(el);
+  el.animate([{ opacity: 1, transform: 'translateY(0)' }, { opacity: 1, transform: 'translateY(4px)', offset: 0.7 }, { opacity: 0, transform: 'translateY(16px)' }], { duration: 2200 }).onfinish = () => el.remove();
+}
+
 let toastTimer = 0;
 export function toast(text: string, ms = 3000) {
   setText($('toast'), text);
@@ -115,7 +137,14 @@ export function showResult(r: Result | null) {
   $('result').hidden = !r;
   if (!r) return;
   $('result-title').textContent = r.won ? 'Alles schoon!' : `${r.percent}% schoon`;
-  $('result-text').textContent = r.won ? `De hele straat blinkt, in ${clockText(r.seconds)}.` : 'De ronde is voorbij. Er zit nog vuil op de ramen.';
+  $('result-text').textContent = r.won ? `De hele wijk blinkt, in ${clockText(r.seconds)}.` : 'De ronde is voorbij. Er zit nog vuil op de ramen.';
+  $('result-money').textContent = `Deze ronde verdiend: € ${r.money.toLocaleString('nl-NL')}`;
+  $('result-awards').replaceChildren(...r.awards.map((a) => {
+    const li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = a.title;
+    li.append(b, `${a.name} ${a.why}`);
+    return li;
+  }));
   const m2 = (n: number) => `${n.toLocaleString('nl-NL')} m²`;
   $('result-rows').replaceChildren(...r.rows.map((p) => {
     const tr = document.createElement('tr');
@@ -142,6 +171,7 @@ export class Label {
     const n = document.createElement('div');
     n.className = 'name';
     n.textContent = name;
+    n.hidden = !name;
     this.el.append(this.bubble, n);
     $('labels').append(this.el);
   }

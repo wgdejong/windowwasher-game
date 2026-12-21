@@ -4,8 +4,8 @@ import { CLIMB_TOP, ladderNear, upperPaneAt, type Ladder } from '../shared/ladde
 import { NO_INPUT, TICK_RATE, type MoveInput } from '../shared/movement.ts';
 import { nearBird } from '../shared/mishap.ts';
 import { MAX_PLAYERS } from '../shared/protocol.ts';
-import { CELL, FACADE_Z, panes, props, taps, type Pane } from '../shared/street.ts';
-import { BUCKET_CELLS, TOOL_RADIUS, workLeft, type Segment, type Tool } from '../shared/wash.ts';
+import { CELL, fountain, inFront, panes, taps, van, walkDistance, type Pane } from '../shared/street.ts';
+import { TOOL_RADIUS, workLeft, type Segment, type Tool } from '../shared/wash.ts';
 import type { Player, Room } from './room.ts';
 import { Walker } from './route.ts';
 
@@ -14,7 +14,7 @@ export const BOT_NAMES = ['Robo Rik', 'Robo Truus', 'Robo Koos'];
 const PACE = 0.88, HAND_SPEED = 2.6;
 /** Eén veeg per zoveel tikken, net zo vaak als nodig om vloeiend te lijken. */
 const STROKE_TICKS = 2;
-const GIVE_UP = 30;
+const GIVE_UP = 45;
 
 type Point = [number, number];
 
@@ -74,8 +74,8 @@ class Bot {
     if (pane.ground) {
       if (s.ladder >= 0) return this.climbDown();
       if (s.carry) { room.ladder(p, 'drop'); return NO_INPUT; }
-      const z = pane.side * (FACADE_Z - 0.9);
-      if (p.wash !== pane.index && !this.near(pane.x, z, 0.35)) return this.go(pane.x, z);
+      const at = inFront(pane, 0, 0.9);
+      if (p.wash !== pane.index && !this.near(at.x, at.z, 0.35)) return this.go(at.x, at.z);
       return this.wash(pane);
     }
     return this.washUpper(pane);
@@ -103,12 +103,12 @@ class Bot {
     for (const p of panes) {
       const cells = room.round.cells[p.index];
       if (!cells || claimed.has(p.index) || (this.avoid.get(p.index) ?? 0) > room.time || workLeft(cells) === 0 || this.taken(p) || room.police.broken.has(p.index)) continue;
-      let cost = Math.abs(p.x - s.x) + (p.side * s.z < 0 ? 14 : 0);
+      let cost = walkDistance(p.x, p.z, s.x, s.z);
       if (!p.ground) {
         const l = this.ladderFor(p);
         if (!l) continue;
         // Een ladder halen kost tijd, dus eerst wat op de grond kan.
-        cost += l.by === this.player.id ? 0 : l.pane === p.index ? 2 : 14 + Math.hypot(l.x - s.x, l.z - s.z);
+        cost += l.by === this.player.id ? 0 : l.pane === p.index ? 2 : 14 + walkDistance(l.x, l.z, s.x, s.z);
       } else if (s.carry) cost += 6;
       if (cost < min) { best = p; min = cost; }
     }
@@ -125,7 +125,7 @@ class Bot {
   // ---------- Water ----------
 
   private hasWater(pane: Pane) {
-    if (this.player.water * BUCKET_CELLS >= 1 && (this.player.wash === pane.index || this.player.water > 0.15)) return true;
+    if (this.player.water * this.room.shop.bucket >= 1 && (this.player.wash === pane.index || this.player.water > 0.15)) return true;
     // Wat al gesopt is, kan ook met een lege emmer worden getrokken.
     return this.cells(pane).some((v) => v % 2 === 1);
   }
@@ -134,9 +134,12 @@ class Bot {
     const { room, player: p } = this, s = p.state;
     if (p.wash >= 0) { room.wash(p, -1); this.path = []; }
     if (s.ladder >= 0) return this.climbDown();
-    const van = props[0]!;
-    const spots: Point[] = [...taps.map((t): Point => [t.x, t.side * (FACADE_Z - 0.9)]), [Math.max(van.x - 2, Math.min(van.x + 2, s.x)), -0.3]];
-    const far = ([x, z]: Point) => Math.abs(x - s.x) + (z * s.z < 0 ? 12 : 0);
+    const angle = Math.atan2(s.x - fountain.x, s.z - fountain.z);
+    const spots: Point[] = [
+      ...taps.map((t): Point => { const at = inFront(t, 0, 0.9); return [at.x, at.z]; }),
+      [Math.max(van.x - 2, Math.min(van.x + 2, s.x)), -0.3], [fountain.x + Math.sin(angle) * 2.9, fountain.z + Math.cos(angle) * 2.9],
+    ];
+    const far = ([x, z]: Point) => walkDistance(x, z, s.x, s.z);
     const [x, z] = spots.reduce((a, b) => (far(b) < far(a) ? b : a));
     if (!this.near(x, z, 0.5)) return this.go(x, z);
     room.use(p);
@@ -150,27 +153,28 @@ class Bot {
   private climbDown(): MoveInput {
     const s = this.player.state;
     if (this.player.wash >= 0) this.room.wash(this.player, -1);
-    return { mx: 0, mz: -panes[s.ladder]!.side * 0.9, run: false, jump: false };
+    return this.climb(panes[s.ladder]!, -0.9);
   }
+  private climb(w: Pane, k: number): MoveInput { return { mx: Math.sin(w.yaw) * k, mz: Math.cos(w.yaw) * k, run: false, jump: false }; }
 
   private washUpper(pane: Pane): MoveInput {
     const { room, player: p } = this, s = p.state;
     if (s.ladder === pane.index) {
-      if (s.y < CLIMB_TOP - 0.05) return { mx: 0, mz: pane.side * 0.8, run: false, jump: false };
+      if (s.y < CLIMB_TOP - 0.05) return this.climb(pane, 0.8);
       return this.wash(pane);
     }
     if (s.ladder >= 0) return this.climbDown();
-    const foot = pane.side * (FACADE_Z - 1.5);
+    const foot = inFront(pane, 0, 1.5);
     if (s.carry) {
-      if (!this.near(pane.x, foot, 0.4)) return this.go(pane.x, foot);
+      if (!this.near(foot.x, foot.z, 0.4)) return this.go(foot.x, foot.z);
       if (upperPaneAt(s.x, s.y, s.z) === pane) room.ladder(p, 'place');
       this.pause(0.4, 0.8);
       return NO_INPUT;
     }
     const l = this.ladderFor(pane);
     if (!l) { this.finish(0.2, 0.6); return NO_INPUT; }
-    const z = l.pane >= 0 ? Math.sign(l.z) * (Math.abs(l.z) - 0.3) : l.z;
-    if (!this.near(l.x, z, l.pane >= 0 ? 0.6 : 1) || ladderNear(room.ladders, s.x, s.y, s.z) !== l) return this.go(l.x, z);
+    const { x, z } = l.pane >= 0 ? inFront(l, 0, 0.3) : l;
+    if (!this.near(x, z, l.pane >= 0 ? 0.6 : 1) || ladderNear(room.ladders, s.x, s.y, s.z) !== l) return this.go(x, z);
     room.ladder(p, l.pane === pane.index ? 'climb' : 'take');
     this.pause(0.3, 0.6);
     return NO_INPUT;
@@ -180,7 +184,7 @@ class Bot {
 
   /** Rij voor rij over de vakjes die dit gereedschap nodig hebben, van boven naar beneden. */
   private plan(pane: Pane) {
-    const cells = this.cells(pane), soap = cells.some((v) => v > 0 && v % 2 === 0) && this.player.water * BUCKET_CELLS >= 1;
+    const cells = this.cells(pane), soap = cells.some((v) => v > 0 && v % 2 === 0) && this.player.water * this.room.shop.bucket >= 1;
     this.tool = soap ? 0 : 1;
     const step = Math.round(TOOL_RADIUS[this.tool] * 1.5 / CELL), need = (v: number) => v > 0 && v % 2 === this.tool;
     this.path = [];
@@ -225,7 +229,7 @@ class Bot {
     room.wipe(p, this.n, pane.index, this.tool, seg);
     this.hand = [seg[2], seg[3]];
     // Leeg tijdens het soppen: opnieuw kijken wat er nog kan.
-    if (this.tool === 0 && p.water * BUCKET_CELLS < 1) this.path = [];
+    if (this.tool === 0 && p.water * room.shop.bucket < 1) this.path = [];
     return NO_INPUT;
   }
 

@@ -2,6 +2,7 @@
 //   0 = schoon, even = vuil (2 = één laag, 4 = twee lagen), oneven = vuil met sop erop.
 // Soppen én trekken halen er steeds één af, dus elke laag vuil moet je eerst soppen en dan trekken.
 // Server en client gebruiken dezelfde functie en komen daardoor altijd op hetzelfde raam uit.
+import { TOOL_WIDER } from './gear.ts';
 import { CELL, type Pane } from './street.ts';
 
 export type Tool = 0 | 1; // 0 = spons, 1 = trekker
@@ -14,9 +15,9 @@ export const TOOL_SPEED = 6;
 /** Zijn er minder vakjes over dan dit deel, dan telt het raam als schoon. */
 const DONE_SHARE = 0.03;
 
-/** Past `cells` aan en geeft terug hoeveel vakjes zijn veranderd (hoogstens `max`). */
-export function applyStroke(cells: Uint8Array, p: Pane, tool: Tool, [x0, y0, x1, y1]: Segment, max: number) {
-  const r = TOOL_RADIUS[tool], dx = x1 - x0, dy = y1 - y0, len2 = dx * dx + dy * dy;
+/** Past `cells` aan en geeft terug hoeveel vakjes zijn veranderd (hoogstens `max`). `wide` is het niveau van het gereedschap uit de winkel. */
+export function applyStroke(cells: Uint8Array, p: Pane, tool: Tool, [x0, y0, x1, y1]: Segment, max: number, wide = 0) {
+  const r = TOOL_RADIUS[tool] * (TOOL_WIDER[wide] ?? 1), dx = x1 - x0, dy = y1 - y0, len2 = dx * dx + dy * dy;
   const c0 = Math.max(0, Math.floor((Math.min(x0, x1) - r) / CELL)), c1 = Math.min(p.cols - 1, Math.floor((Math.max(x0, x1) + r) / CELL));
   const r0 = Math.max(0, Math.floor((Math.min(y0, y1) - r) / CELL)), r1 = Math.min(p.rows - 1, Math.floor((Math.max(y0, y1) + r) / CELL));
   let changed = 0;
@@ -34,6 +35,26 @@ export function applyStroke(cells: Uint8Array, p: Pane, tool: Tool, [x0, y0, x1,
     }
   }
   return changed;
+}
+
+/** Zoveel van je emmer gaat er in een spons die je gooit. */
+export const SPONGE_WATER = 0.08;
+/** Straal van de plek die een gegooide spons nat maakt. */
+export const SPONGE_SPOT = 0.45;
+/** Een natte spons tegen het raam: een rond stuk vuil is meteen gesopt. Geeft terug hoeveel vakjes. */
+export function soak(cells: Uint8Array, p: Pane, u: number, v: number) {
+  let changed = 0;
+  for (let i = 0; i < cells.length; i++) {
+    const x = (i % p.cols + 0.5) * CELL, y = (Math.floor(i / p.cols) + 0.5) * CELL;
+    if (cells[i]! > 0 && cells[i]! % 2 === 0 && Math.hypot(x - u, y - v) < SPONGE_SPOT) { cells[i]!--; changed++; }
+  }
+  return changed;
+}
+/** In de hitte droogt sop op: dan moet het opnieuw. Geeft terug hoeveel werk erbij komt. */
+export function dryOut(cells: Uint8Array) {
+  let added = 0;
+  for (let i = 0; i < cells.length; i++) if (cells[i]! % 2) { cells[i]!++; added++; }
+  return added;
 }
 
 export const workLeft = (cells: Uint8Array) => cells.reduce((a, v) => a + v, 0);

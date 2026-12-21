@@ -1,20 +1,24 @@
 // Spellus: besturing, vooruit rekenen voor jezelf, vloeiend tonen van de anderen, en de camera.
 import * as THREE from 'three';
 import { CLIMB_TOP, ladderNear, upperPaneAt, type Ladder } from '../../shared/ladder.ts';
-import { HELD, SENTENCE, stoneNear, throwStone } from '../../shared/stone.ts';
+import { BUCKET_BIGGER, NO_GEAR, TOOL_WIDER, type Levels } from '../../shared/gear.ts';
+import { HELD, JAIL, SENTENCE, stoneNear, throwStone } from '../../shared/stone.ts';
 import { EMOTES, nearBird } from '../../shared/mishap.ts';
 import { angleDelta, DT, newState, step, type MoveInput, type MoveState } from '../../shared/movement.ts';
-import type { PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
-import { colliders, FACADE_Z, paneAt, panes, props, taps, waterAt, type Pane } from '../../shared/street.ts';
-import { BUCKET_CELLS, TOOL_SPEED, type Segment, type Tool } from '../../shared/wash.ts';
+import type { EventKind, PlayerInfo, ServerMsg } from '../../shared/protocol.ts';
+import { buildings, colliders, fountain, houses, inFront, paneAt, panes, props, relative, STATION, taps, unturn, van, waterAt, type Pane } from '../../shared/street.ts';
+import { BUCKET_CELLS, SPONGE_WATER, TOOL_SPEED, type Segment, type Tool } from '../../shared/wash.ts';
 import { Critters } from './critters.ts';
 import { Figure } from './figure.ts';
 import {
-  addChat, blink, chatOpen, showJail, Label, notice, resultOpen, setupChat, showPlayers, showPrompt, showResult, showRound, showWater, showMarker, toast,
+  addChat, blink, chatOpen, foam, showEarned, showEvent, showJail, Label, notice, resultOpen, setupChat, showPlayers, showPrompt, showResult, showRound, showWater, showMarker, toast,
 } from './hud.ts';
 import { LadderViews } from './ladders.ts';
+import { drawMap } from './map.ts';
 import { connect } from './net.ts';
 import { PoliceView } from './police.ts';
+import { ResidentViews } from './residents.ts';
+import { ShopView } from './shop.ts';
 import { Sound } from './sound.ts';
 import { View } from './view.ts';
 import { paneToWorld, Sparks, Tools, Washing } from './washing.ts';
@@ -25,7 +29,15 @@ const VIEW_DELAY = 0.14;
 const EMPTY = 'Je emmer is leeg. Volg het blauwe bordje naar water.';
 /** Onder deze stand van de emmer wijst een bordje naar het dichtstbijzijnde water. */
 const LOW_WATER = 0.35;
-const WATER = [{ x: props[0]!.x, y: 2.7, z: props[0]!.z }, ...taps.map((t) => ({ x: t.x, y: 2, z: t.z }))];
+/** Is het dichtstbijzijnde vieze raam verder weg dan dit, dan wijst een bordje ernaartoe. */
+const DIRT_FAR = 12;
+const EVENTS: Record<EventKind, { name: string; begin: string; end: string }> = {
+  storm: { name: 'Storm', begin: 'Storm! Losse ladders waaien om, maar de regen vult je emmer.', end: 'De storm is voorbij.' },
+  hitte: { name: 'Hittegolf', begin: 'Hittegolf! Sop droogt snel op, dus trek meteen schoon.', end: 'Het koelt weer af.' },
+  vogels: { name: 'Vogelplaag', begin: 'Vogelplaag! Jaag ze weg met F of een natte spons.', end: 'De vogels zijn weer weg.' },
+  spoed: { name: 'Spoedklus', begin: '', end: '' },
+};
+const WATER = [{ x: van.x, y: 2.7, z: van.z }, { x: fountain.x, y: 2.2, z: fountain.z }, ...taps.map((t) => ({ x: t.x, y: 2, z: t.z }))];
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight']);
 
 interface Sample { time: number; x: number; y: number; z: number; yaw: number; stun: boolean; wash: number; water: number; ladder: number; held: number; stone: boolean }
@@ -44,6 +56,7 @@ export function startGame(key: string, color: number) {
   const critters = new Critters(scene);
   const sound = new Sound();
   const police = new PoliceView(scene, world.policeCar, sparks, sound);
+  const residents = new ResidentViews(scene);
   const ladderViews = new LadderViews(scene);
   let ladders: Ladder[] = [];
 
@@ -62,6 +75,12 @@ export function startGame(key: string, color: number) {
   let round = { playing: false, endsAt: 0 };
   let water = 1;
   let stone = false; // in je hand
+  let aiming = false; // spons in de aanslag, zolang je T vasthoudt
+  let levels: Levels = NO_GEAR;
+  let event: { kind: EventKind; until: number; house: number } | null = null;
+  /** Ramen waar nog werk aan is; een paar keer per seconde bijgewerkt. */
+  let todo: Pane[] = [];
+  const bucket = () => BUCKET_CELLS * BUCKET_BIGGER[levels.emmer]!;
   let cellUntil = 0;
   /** Ruiten waar nu een gat in zit. */
   let broken = new Set<number>();
@@ -72,6 +91,7 @@ export function startGame(key: string, color: number) {
   const addPlayer = (info: PlayerInfo) => {
     const p: Other = { info, figure: new Figure(info.color, info.id, info.bot), label: new Label(info.name), tools: new Tools(scene), samples: [] };
     p.figure.root.visible = info.id === me;
+    p.figure.setHat(info.hat ?? 0);
     scene.add(p.figure.root);
     players.set(info.id, p);
   };
@@ -90,8 +110,11 @@ export function startGame(key: string, color: number) {
       for (const id of [...players.keys()]) removePlayer(id);
       critters.reset();
       police.reset();
+      residents.reset();
       me = m.you;
       m.players.forEach(addPlayer);
+      shop.setWearing(m.players.find((p) => p.id === me)?.hat ?? 0);
+      fresh = true;
       pending = [];
       seq = 0;
       clock = null;
@@ -109,6 +132,7 @@ export function startGame(key: string, color: number) {
       if (state.held !== HELD.car && m.me.held === HELD.car) { yaw = m.me.yaw; pitch = 0.25; }
       pending = pending.filter((p) => p.seq > m.ack);
       state = { ...m.me };
+      if (m.me.held) aiming = false;
       if (m.water < water - 0.1 && m.me.stun > 0) splash(m.me.x, m.me.y, m.me.z);
       if (m.water < 0.001 && water >= 0.001) toast(EMPTY);
       water = m.water;
@@ -156,12 +180,14 @@ export function startGame(key: string, color: number) {
       if (m.event === 'end') { showResult(m.result); sound.end(!!m.result?.won); }
       if (!m.playing) critters.birdGoes(now());
     } else if (m.t === 'wipe') {
-      washing.confirm(m.w, m.tool, m.seg, m.max, m.by === me ? m.n : null);
+      washing.confirm(m.w, m.tool, m.seg, m.max, m.wide, m.by === me ? m.n : null);
       if (m.by !== me) {
-        players.get(m.by)?.tools.show(panes[m.w]!, m.tool, m.seg[2], m.seg[3], now() + 0.6);
+        players.get(m.by)?.tools.show(panes[m.w]!, m.tool, m.seg[2], m.seg[3], now() + 0.6, TOOL_WIDER[m.wide]!);
         rub(m.by, panes[m.w]!, m.tool);
       }
     } else if (m.t === 'ladders') {
+      // Omgewaaid: hij stond tegen een gevel en ligt nu op straat, zonder dat iemand hem pakte.
+      m.l.forEach((l, i) => { if (l.pane < 0 && !l.by && (ladders[i]?.pane ?? -1) >= 0) sound.clonk(new THREE.Vector3(l.x, 0.3, l.z), true); });
       ladders = m.l;
       ladderViews.load(ladders);
     } else if (m.t === 'nowipe') {
@@ -179,8 +205,44 @@ export function startGame(key: string, color: number) {
     } else if (m.t === 'throw') {
       const f = players.get(m.by)?.figure;
       f?.push();
-      police.throw(throwStone(...m.from, m.yaw, m.pitch), now());
+      police.throw(throwStone(...m.from, m.yaw, m.pitch), now(), m.by, m.sponge);
       sound.swish(f?.root.position);
+    } else if (m.t === 'splat') {
+      police.splat(m.by, new THREE.Vector3(...m.at));
+      const by = players.get(m.by)?.info.name ?? 'Iemand';
+      if (m.id === me && me) { foam(); toast(`${by} gooit je een spons in je gezicht!`); }
+      else if (m.by === me && m.id) toast(`Raak! ${players.get(m.id)?.info.name ?? 'Iemand'} zit onder het schuim.`);
+    } else if (m.t === 'soak') {
+      washing.soak(m.w, m.u, m.v);
+    } else if (m.t === 'dry') {
+      washing.dry(m.w);
+      if (pane?.index === m.w) toast('Het sop is opgedroogd! Opnieuw soppen.');
+    } else if (m.t === 'shop') {
+      const change = shop.set(m.money, m.levels);
+      levels = m.levels;
+      if (change && !fresh) { showEarned(change); sound.coins(change > 0); }
+      fresh = false;
+    } else if (m.t === 'hats') {
+      shop.setHats(m.owned);
+    } else if (m.t === 'hat') {
+      players.get(m.id)?.figure.setHat(m.hat);
+      if (m.id === me) shop.setWearing(m.hat);
+    } else if (m.t === 'event') {
+      event = m.kind && (m.e === 'begin' || m.e === 'sync') ? { kind: m.kind, until: m.until, house: m.house } : null;
+      world.setWeather(event?.kind ?? null);
+      if (!m.kind || m.e === 'sync') return;
+      if (m.e === 'begin') sound.alarm();
+      if (m.kind === 'spoed') {
+        if (m.e === 'begin') toast(`Spoedklus! De burgemeester komt op bezoek bij nummer ${m.house + 1}. Maak dat huis op tijd schoon voor € 75.`, 6000);
+        if (m.e === 'won') toast(`Nummer ${m.house + 1} blinkt! De burgemeester is onder de indruk.`, 4000);
+        if (m.e === 'lost') toast(`Te laat: de burgemeester zag vieze ramen bij nummer ${m.house + 1}.`, 4000);
+      } else toast(m.e === 'begin' ? EVENTS[m.kind].begin : EVENTS[m.kind].end, m.e === 'begin' ? 5000 : 2500);
+    } else if (m.t === 'resident') {
+      const p = panes[m.w]!, at = paneToWorld(p, p.w / 2, p.h / 2);
+      residents.act(m.w, m.e, m.n, now());
+      if (m.e === 'air') { sound.creak(at); if (state.ladder === m.w) toast('Pas op, dit raam gaat zo open! Spring van de ladder met spatie.', 3000); }
+      else if (m.e === 'bonk') { sound.shove(at); sound.clonk(at, false); }
+      else sound.hello(at, m.e === 'grump' || m.e === 'angry');
     } else if (m.t === 'broken') {
       broken = new Set(m.l.map((b) => b[0]));
       police.setBroken(m.l);
@@ -190,9 +252,9 @@ export function startGame(key: string, color: number) {
       if (m.e === 'come') toast(mine ? 'Rinkeldekinkel! De politie komt eraan…' : `${name} heeft een ruit ingegooid. De politie is onderweg!`, 4000);
       if (m.e === 'arrest') toast(mine ? 'Je bent erbij! Mee naar het bureau.' : `${name} is opgepakt!`);
       if (m.e === 'drive') { if (mine) sound.door(); else toast(`Daar gaat ${name}…`); }
-      if (m.e === 'jail' && mine) { cellUntil = now() + SENTENCE; yaw = Math.PI; pitch = 0.22; blink(); sound.cell(); }
+      if (m.e === 'jail' && mine) { cellUntil = now() + SENTENCE; yaw = angleDelta(0, JAIL.yaw + Math.PI); pitch = 0.16; blink(); sound.cell(); }
       if (m.e === 'free') {
-        if (mine) { yaw = 0; pitch = 0.22; blink(); }
+        if (mine) { yaw = JAIL.yaw; pitch = 0.22; blink(); }
         toast(mine ? 'Je bent vrij. Voortaan alleen zemen!' : `${name} is weer vrij.`);
       }
     } else if (m.t === 'bird') {
@@ -221,7 +283,7 @@ export function startGame(key: string, color: number) {
         if (o && m.id !== me) splash(o.x, o.y, o.z);
         toast(m.id === me ? 'De hond was blij je te zien.' : `De hond heeft ${name} omver gelopen.`);
       }
-    } else {
+    } else if (m.t === 'push') {
       const pusher = players.get(m.by)?.figure;
       pusher?.push();
       sound.shove(pusher?.root.position);
@@ -243,6 +305,9 @@ export function startGame(key: string, color: number) {
     if (tool === 0) sound.soap(who, at); else sound.squeak(who, at);
   }
 
+  /** Net binnen: dan is de eerste stand van de kas geen winst. */
+  let fresh = true;
+  const shop = new ShopView(NO_GEAR, (item) => send({ t: 'buy', item }), (hat) => send({ t: 'hat', hat }));
   const send = connect(key, color, {
     message: onMessage,
     lost: () => { me = 0; notice('Verbinding kwijt. We proberen het opnieuw…'); },
@@ -260,15 +325,22 @@ export function startGame(key: string, color: number) {
     if (e.code === 'KeyE' && !e.repeat) use();
     if (e.code === 'KeyR' && !e.repeat) grabLadder();
     if (e.code === 'KeyG' && !e.repeat) useStone();
+    if (e.code === 'KeyT' && !e.repeat) aimSponge();
+    if (e.code === 'KeyB' && !e.repeat) toggleShop();
     if (e.code === 'KeyM' && !e.repeat) toast(sound.toggle() ? 'Geluid uit' : 'Geluid aan', 1200);
     const emote = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (emote && !e.repeat && !pane && EMOTES[Number(emote[1]) - 1]) send({ t: 'emote', e: Number(emote[1]) - 1 });
-    if (e.code === 'Escape') leavePane();
+    if (e.code === 'Escape') { leavePane(); shop.close(); aiming = false; }
+    // Boven op de ladder meteen loslaten, ook als je aan het zemen bent.
+    if (e.code === 'Space' && pane && state.ladder >= 0) leavePane();
     if (e.code === 'KeyQ' && pane) tool = tool === 0 ? 1 : 0;
     if (MOVE_KEYS.has(e.code)) { keys.add(e.code); e.preventDefault(); }
   });
-  addEventListener('keyup', (e) => keys.delete(e.code));
-  addEventListener('blur', () => keys.clear());
+  addEventListener('keyup', (e) => {
+    keys.delete(e.code);
+    if (e.code === 'KeyT') throwSponge();
+  });
+  addEventListener('blur', () => { keys.clear(); aiming = false; });
   let dragging = false; // rondkijken met een ingedrukte muisknop
   canvas.addEventListener('mousedown', () => { dragging = !pane; });
   addEventListener('mouseup', (e) => { if (!e.buttons) dragging = false; });
@@ -281,11 +353,11 @@ export function startGame(key: string, color: number) {
   });
 
   function readInput(): MoveInput {
-    if (chatOpen() || pane) { keys.clear(); return { mx: 0, mz: 0, run: false, jump: false }; }
+    if (chatOpen() || pane || shop.open) { keys.clear(); return { mx: 0, mz: 0, run: false, jump: false }; }
     const on = (...c: string[]) => (c.some((k) => keys.has(k)) ? 1 : 0);
     const f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), r = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft');
     // Op een ladder is W altijd omhoog en S omlaag, waar je ook kijkt.
-    if (state.ladder >= 0) return { mx: 0, mz: f * panes[state.ladder]!.side, run: false, jump: on('Space') === 1 };
+    if (state.ladder >= 0) return { mx: f * Math.sin(panes[state.ladder]!.yaw), mz: f * Math.cos(panes[state.ladder]!.yaw), run: false, jump: on('Space') === 1 };
     const len = Math.hypot(f, r) || 1;
     return {
       mx: (Math.sin(yaw) * f - Math.cos(yaw) * r) / len,
@@ -336,8 +408,26 @@ export function startGame(key: string, color: number) {
     if (me && canThrow()) send({ t: 'stone', yaw, pitch });
   }
 
+  /** T indrukken is mikken, loslaten is gooien. */
+  function aimSponge() {
+    if (!me || !canThrow() || shop.open) return;
+    if (water < SPONGE_WATER) { toast(EMPTY); return; }
+    aiming = true;
+  }
+  function throwSponge() {
+    if (aiming && canThrow()) send({ t: 'sponge', yaw, pitch });
+    aiming = false;
+  }
+  const atVan = () => !state.held && waterAt(state.x, state.z) === 'van';
+  function toggleShop() {
+    if (shop.open) shop.close();
+    else if (me && !pane && atVan()) { showResult(null); shop.show(); }
+    else if (me && !pane) toast('De winkel is bij de witte bus.');
+  }
+
   function use() {
     if (!me) return;
+    if (shop.open) { shop.close(); return; }
     if (resultOpen()) { showResult(null); return; }
     if (state.held) return;
     if (pane) { leavePane(); return; }
@@ -352,7 +442,7 @@ export function startGame(key: string, color: number) {
       tool = 0;
       cursor.u = hand.u = p.w / 2;
       cursor.v = hand.v = p.h / 2;
-      yaw = p.side > 0 ? 0 : Math.PI;
+      yaw = p.yaw;
       pitch = 0.22;
       send({ t: 'wash', w: p.index });
     } else if (waterAt(state.x, state.z)) refill();
@@ -379,6 +469,7 @@ export function startGame(key: string, color: number) {
     if (state.held === HELD.led) return 'Je bent opgepakt.';
     if (state.held === HELD.car) return 'Onderweg naar de gevangenis…';
     if (state.held) return null;
+    if (aiming) return 'Laat T los om de spons te gooien. Sleep om te mikken.';
     if (stone && canThrow()) return 'G: steen gooien. Sleep om te mikken.';
     if (pane) return 'Links slepen: soppen. Rechts slepen: trekken. Q: wisselen. E: stoppen.';
     if (state.ladder >= 0) return nearPane() ? 'E: raam zemen. S: omlaag.' : 'W: omhoog. S: omlaag. Spatie: loslaten.';
@@ -391,8 +482,9 @@ export function startGame(key: string, color: number) {
     if (canThrow() && stoneNear(state.x, state.z) && !nearPane()) return 'G: steen pakken.';
     if (nearPane()) return `E: raam zemen.${take}`;
     const source = waterAt(state.x, state.z);
-    if (source === 'van' && !round.playing) return 'E: ronde starten';
-    if (source && round.playing && water < 0.99) return `E: emmer vullen.${take}`;
+    if (source === 'van' && !round.playing) return 'E: ronde starten. B: winkel.';
+    if (source && round.playing && water < 0.99) return `E: emmer vullen.${take}${source === 'van' ? ' B: winkel.' : ''}`;
+    if (source === 'van' && !state.carry) return `B: winkel.${take}`;
     if (state.carry) return 'Zet de ladder onder een bovenraam. R: neerleggen.';
     return take.trim() || null;
   }
@@ -401,9 +493,9 @@ export function startGame(key: string, color: number) {
   function aim(e: MouseEvent) {
     const p = pane!;
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-    glass.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, -p.side), paneToWorld(p, 0, 0));
+    glass.setFromNormalAndCoplanarPoint(new THREE.Vector3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw)), paneToWorld(p, 0, 0));
     if (!ray.ray.intersectPlane(glass, hit)) return;
-    cursor.u = p.w / 2 - p.side * (hit.x - p.x);
+    cursor.u = p.w / 2 + relative(p, hit.x, hit.z).right;
     cursor.v = hit.y - p.y + p.h / 2;
     cursor.u = Math.max(0, Math.min(p.w, cursor.u));
     cursor.v = Math.max(0, Math.min(p.h, cursor.v));
@@ -438,11 +530,11 @@ export function startGame(key: string, color: number) {
       hand.v = round4(hand.v + dv * k);
     }
     dab = false;
-    const max = tool === 0 ? Math.floor(water * BUCKET_CELLS + 1e-6) : 9999;
+    const max = tool === 0 ? Math.floor(water * bucket() + 1e-6) : 9999;
     if (max <= 0) { toast(EMPTY); return; }
     const seg: Segment = [from.u, from.v, hand.u, hand.v];
     rub(me, p, tool);
-    send({ t: 'wipe', n: washing.predict(p.index, tool, seg, max), w: p.index, tool, seg });
+    send({ t: 'wipe', n: washing.predict(p.index, tool, seg, max, levels.trekker), w: p.index, tool, seg });
   }
 
   /** Afstand waarop het hele raam in beeld past. */
@@ -455,9 +547,14 @@ export function startGame(key: string, color: number) {
 
   // Waar de camera niet doorheen mag: alles wat groot is, plus boomkruinen.
   const solid = [
-    ...colliders.filter((b) => b.maxX - b.minX > 1.5).map((b) => ({ ...b, from: 0, crown: false })),
+    ...colliders.filter((b) => Math.min(b.maxX - b.minX, b.maxZ - b.minZ) > 1 && b.h > 1).map((b) => ({ ...b, from: 0, crown: false })),
     ...props.filter((p) => p.kind === 'tree').map((p) => ({ minX: p.x - 1.5, maxX: p.x + 1.5, minZ: p.z - 1.5, maxZ: p.z + 1.5, from: 1.7, h: 5.8, crown: true })),
   ];
+  /** In de cel kijkt de camera door de tralies mee, maar niet door de muren. */
+  const inWall = (p: THREE.Vector3) => {
+    const { a, b } = unturn(STATION.k, p.x, p.z);
+    return b < -8.4 ? Math.abs(a - STATION.cell) > 2.4 || b < -13.5 || p.y > 3.2 : p.y > 6;
+  };
   const focus = new THREE.Vector3(), dir = new THREE.Vector3(), point = new THREE.Vector3();
   let distance = 5.5;
   let zoom = 0, zoomPane: Pane | null = null;
@@ -468,7 +565,7 @@ export function startGame(key: string, color: number) {
     let free = 5.5;
     for (let d = 0.4; d <= 5.5; d += 0.15) {
       point.copy(focus).addScaledVector(dir, d);
-      if (point.y < 0.25 || solid.some((b) => !(b.crown && state.ladder >= 0) && point.y > b.from && point.y < b.h + 0.2 && point.x > b.minX - 0.25 && point.x < b.maxX + 0.25 && point.z > b.minZ - 0.25 && point.z < b.maxZ + 0.25)) {
+      if (point.y < 0.25 || (state.held === HELD.cell ? inWall(point) : solid.some((b) => !(b.crown && state.ladder >= 0) && point.y > b.from && point.y < b.h + 0.2 && point.x > b.minX - 0.25 && point.x < b.maxX + 0.25 && point.z > b.minZ - 0.25 && point.z < b.maxZ + 0.25))) {
         free = Math.max(0.6, d - 0.15);
         break;
       }
@@ -482,8 +579,9 @@ export function startGame(key: string, color: number) {
     zoom += ((pane ? 1 : 0) - zoom) * (1 - Math.exp(-9 * dt));
     if (pane) zoomPane = pane;
     if (zoom < 0.01 || !zoomPane) return;
-    washPos.set(zoomPane.x, zoomPane.y, zoomPane.side * (FACADE_Z - 0.14 - washDistance(zoomPane)));
-    washRot.setFromEuler(new THREE.Euler(0, zoomPane.side > 0 ? Math.PI : 0, 0));
+    const spot = inFront(zoomPane, 0, 0.14 + washDistance(zoomPane));
+    washPos.set(spot.x, zoomPane.y, spot.z);
+    washRot.setFromEuler(new THREE.Euler(0, zoomPane.yaw + Math.PI, 0));
     camera.position.lerp(washPos, zoom);
     camera.quaternion.slerp(washRot, zoom);
   }
@@ -503,8 +601,13 @@ export function startGame(key: string, color: number) {
   function placeMarkers() {
     const { bird, dog, target } = critters;
     showMarker('bird-marker', 'Vogel', round.playing && target ? pointAt(bird.x, bird.y + 0.5, bird.z) : null);
-    showMarker('police-marker', 'Politie', police.here && !state.held ? pointAt(police.car.x, 2.2, 0) : null);
+    showMarker('police-marker', 'Politie', police.here && !state.held ? pointAt(police.car.x, 2.2, police.car.z) : null);
     showMarker('dog-marker', 'Hond', critters.dogHere && Math.hypot(dog.x - state.x, dog.z - state.z) > 2.5 ? pointAt(dog.x, dog.y + 1.3, dog.z) : null);
+    const rush = event?.kind === 'spoed' && !pane && !state.held ? houses[event.house] : undefined, rushAt = rush && inFront(rush, 0, 1);
+    showMarker('rush-marker', `Spoed: nummer ${(rush?.id ?? 0) + 1}`, rushAt && Math.hypot(rushAt.x - state.x, rushAt.z - state.z) > 4 ? pointAt(rushAt.x, 3.2, rushAt.z) : null);
+    const far = (p: Pane) => Math.hypot(p.x - state.x, p.z - state.z);
+    const next = round.playing && !pane && !state.held && !rush && water >= LOW_WATER && todo.length ? todo.reduce((a, b) => (far(b) < far(a) ? b : a)) : undefined;
+    showMarker('dirt-marker', 'Vies raam', next && far(next) > DIRT_FAR ? pointAt(next.x, next.y + 0.4, next.z) : null);
     if (!round.playing || pane || state.held || water >= LOW_WATER || waterAt(state.x, state.z)) { showMarker('water-marker', 'Water', null); return; }
     const away = (w: typeof WATER[number]) => Math.hypot(w.x - state.x, w.z - state.z);
     const w = WATER.reduce((a, b) => (away(b) < away(a) ? b : a));
@@ -521,8 +624,31 @@ export function startGame(key: string, color: number) {
     return { time: t, x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), yaw: a.yaw + angleDelta(a.yaw, b.yaw) * k, stun: b.stun, wash: b.wash, water: b.water, ladder: b.ladder, held: b.held, stone: b.stone };
   }
 
+  /** Staat iemand hier tussen jou en het raam? */
+  const blocks = (p: Pane, x: number, z: number) => { const { right, out } = relative(p, x, z); return Math.abs(right) < p.w && out > -0.5 && out < 3.5; };
+
+  /** Een paar keer per seconde: wat er nog te doen is en het kaartje. */
+  function slow(t: number) {
+    if (t < mapAt) return;
+    mapAt = t + 0.12;
+    todo = panes.filter((p) => washing.needsWork(p.index));
+    const dots = [...players.values()].filter((p) => p.samples.at(-1)?.held !== HELD.car).map((p) => ({ x: p.figure.root.position.x, z: p.figure.root.position.z, yaw: p.figure.root.rotation.y, color: p.info.color, me: p.info.id === me }));
+    drawMap(dots, new Set(round.playing ? todo.map((p) => p.house) : []), event?.kind === 'spoed' ? event.house : -1, police.here ? police.car : null, Math.floor(t * 3) % 2 === 0);
+    if (shop.open && !atVan()) shop.close();
+  }
+
+  /** Staat er een huis tussen de camera en dit punt? */
+  const hidden = (at: THREE.Vector3) => {
+    const c = camera.position;
+    for (let i = 1; i < 24; i++) {
+      const k = i / 24, x = c.x + (at.x - c.x) * k, y = c.y + (at.y - c.y) * k, z = c.z + (at.z - c.z) * k;
+      if (buildings.some((b) => y < b.h && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ)) return true;
+    }
+    return false;
+  };
+
   const labelPos = new THREE.Vector3();
-  let last = now(), acc = 0;
+  let last = now(), acc = 0, mapAt = 0;
 
   function frame() {
     requestAnimationFrame(frame);
@@ -552,7 +678,7 @@ export function startGame(key: string, color: number) {
       if (led) { ({ x, y, z } = led); turn = led.yaw; }
       mine.figure.holdRock(stone);
       mine.figure.update(dt, x, y, z, turn, state.stun > 0, !!pane, water, state.ladder >= 0, state.carry);
-      if (pane) mine.tools.show(pane, tool, hand.u, hand.v, t + 0.1);
+      if (pane) mine.tools.show(pane, tool, hand.u, hand.v, t + 0.1, TOOL_WIDER[levels.trekker]!);
       focus.set(x, y + 1.6, z);
     }
     for (const p of players.values()) {
@@ -562,13 +688,17 @@ export function startGame(key: string, color: number) {
       p.figure.holdRock(s.stone);
       p.figure.update(dt, s.x, s.y, s.z, s.yaw, s.stun, s.wash >= 0, s.water, s.ladder >= 0, ladders.some((l) => l.by === p.info.id));
       // Wie voor jouw raam staat zou in de weg staan; diens spons of trekker blijf je wel zien.
-      p.figure.root.visible = s.held !== HELD.car && !(pane && Math.abs(s.x - pane.x) < pane.w && s.z * pane.side > 5 && pane.ground === (s.ladder < 0 || s.y < 1));
+      p.figure.root.visible = s.held !== HELD.car && !(pane && blocks(pane, s.x, s.z) && pane.ground === (s.ladder < 0 || s.y < 1));
     }
 
     critters.update(t, t + (clock ?? 0) - VIEW_DELAY, dt);
     police.update(t, t + (clock ?? 0) - VIEW_DELAY, dt);
     placeCamera(dt);
-    police.aim(stone && canThrow() ? throwStone(state.x, state.y, state.z, yaw, pitch) : null, camera);
+    residents.update(t, camera);
+    police.aim((stone || aiming) && canThrow() ? throwStone(state.x, state.y, state.z, yaw, pitch) : null, camera, aiming);
+    if (event?.kind === 'storm') sound.storm();
+    showEvent(event && EVENTS[event.kind].name, event && clock !== null ? Math.max(0, Math.ceil(event.until - t - clock)) : 0);
+    slow(t);
     showJail(state.held === HELD.cell ? Math.max(0, Math.ceil(cellUntil - t)) : null);
     canvas.classList.toggle('washing', !!pane);
     if (mine) mine.figure.root.visible = distance > 1 && zoom < 0.4 && state.held !== HELD.car;
@@ -588,8 +718,8 @@ export function startGame(key: string, color: number) {
 
     for (const p of players.values()) {
       labelPos.copy(p.figure.root.position);
-      labelPos.y += 2.15;
-      const far = labelPos.distanceTo(camera.position) > 45;
+      labelPos.y += p.figure.top;
+      const far = labelPos.distanceTo(camera.position) > 45 || (p !== mine && hidden(labelPos));
       labelPos.project(camera);
       p.label.place((labelPos.x + 1) / 2 * innerWidth, (1 - labelPos.y) / 2 * innerHeight, labelPos.z < 1 && !far && p.figure.root.visible);
     }

@@ -1,7 +1,7 @@
 // De hond en de vogel die een raam uitkiest: hoe ze eruitzien en bewegen. Wat ze doen, bepaalt de server.
 import * as THREE from 'three';
 import { angleDelta } from '../../shared/movement.ts';
-import { FACADE_Z, panes, type Pane } from '../../shared/street.ts';
+import { inFront, panes, type Pane } from '../../shared/street.ts';
 import { paneToWorld } from './washing.ts';
 import { buildBird } from './world.ts';
 
@@ -66,6 +66,8 @@ export class Critters {
   private stride = 0;
   private seat = new THREE.Vector3();
   private from = new THREE.Vector3();
+  /** Kijkrichting naar de gevel waar hij zit. */
+  private yaw = 0;
   private lands = 0;
   private leaves = 0;
 
@@ -89,10 +91,11 @@ export class Critters {
   birdComes(w: number, u: number, t: number) {
     const p = panes[w]!;
     this.target = p;
-    paneToWorld(p, u, p.h, this.seat);
+    paneToWorld(p, u, p.h, this.seat, 0.075);
     this.seat.y += 0.42;
-    this.seat.z = p.side * (FACADE_Z - 0.22);
-    this.from.set(p.x + (Math.random() < 0.5 ? 14 : -14), 11, 0);
+    this.yaw = p.yaw;
+    const start = inFront(p, Math.random() < 0.5 ? 14 : -14, 8.5);
+    this.from.set(start.x, 11, start.z);
     this.bird.copy(this.from);
     this.lands = t + 1.8;
     this.leaves = 0;
@@ -108,19 +111,20 @@ export class Critters {
     const { g, wings } = this.birdView, sitting = this.target !== null && t >= this.lands;
     g.visible = this.target !== null || (this.leaves > 0 && t < this.leaves + 2.5);
     if (!g.visible) return;
-    const out = this.target ? 0 : t - this.leaves, side = Math.sign(this.seat.z);
+    const out = this.target ? 0 : t - this.leaves;
     if (sitting) {
       // Billen naar het raam, en ongeduldig wiebelen.
       this.bird.copy(this.seat);
       this.bird.y += Math.abs(Math.sin(t * 5)) * 0.04;
-      g.rotation.set(Math.sin(t * 3) * 0.1 - 0.15, side > 0 ? Math.PI : 0, 0);
+      g.rotation.set(Math.sin(t * 3) * 0.1 - 0.15, this.yaw + Math.PI, 0);
     } else if (this.target) {
       const k = 1 - Math.max(0, (this.lands - t) / 1.8), e = k * k * (3 - 2 * k);
       this.bird.lerpVectors(this.from, this.seat, e);
       g.rotation.set(0.25, Math.atan2(this.seat.x - this.from.x, this.seat.z - this.from.z), 0);
     } else {
-      this.bird.set(this.seat.x + out * 4, this.seat.y + out * 4.5, this.seat.z - side * out * 7);
-      g.rotation.set(-0.5, Math.atan2(4, -side * 7), 0);
+      const to = inFront({ x: 0, z: 0, yaw: this.yaw }, 4, 7);
+      this.bird.set(this.seat.x + to.x * out, this.seat.y + out * 4.5, this.seat.z + to.z * out);
+      g.rotation.set(-0.5, Math.atan2(to.x, to.z), 0);
     }
     g.position.copy(this.bird);
     // Zittend liggen de vleugels opgevouwen tegen het lijf.

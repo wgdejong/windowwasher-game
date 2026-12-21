@@ -1,9 +1,9 @@
 // Vuil en sop op de ramen, plus de spons en trekker die eroverheen bewegen.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { FACADE_Z, panes, type Pane } from '../../shared/street.ts';
+import { inFront, panes, type Pane } from '../../shared/street.ts';
 import { splat, splatCells } from '../../shared/mishap.ts';
-import { applyStroke, decode, workLeft, type Segment, type Tool } from '../../shared/wash.ts';
+import { applyStroke, decode, dryOut, soak, workLeft, type Segment, type Tool } from '../../shared/wash.ts';
 
 const SCALE = 8; // beeldpunten per vakje
 const GLASS_OFFSET = 0.145;
@@ -30,10 +30,11 @@ function foam(x: number, y: number, size: number, seed: number) {
 
 /** Plek op een raam (meters vanaf linksonder, zoals je ervoor staat) naar de 3D-wereld. */
 export function paneToWorld(p: Pane, u: number, v: number, out = new THREE.Vector3(), lift = 0) {
-  return out.set(p.x - p.side * (u - p.w / 2), p.y - p.h / 2 + v, p.side * (FACADE_Z - GLASS_OFFSET - lift));
+  const { x, z } = inFront(p, u - p.w / 2, GLASS_OFFSET + lift);
+  return out.set(x, p.y - p.h / 2 + v, z);
 }
 
-interface Stroke { n: number; tool: Tool; seg: Segment; max: number }
+interface Stroke { n: number; tool: Tool; seg: Segment; max: number; wide: number }
 
 class PaneView {
   private texture: THREE.DataTexture;
@@ -74,7 +75,7 @@ class PaneView {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(pane.w, pane.h), new THREE.MeshStandardMaterial({ map: this.texture, transparent: true, depthWrite: false, roughness: 0.85 }));
     paneToWorld(pane, pane.w / 2, pane.h / 2, this.mesh.position);
     this.mesh.receiveShadow = true;
-    this.mesh.rotation.y = pane.side > 0 ? Math.PI : 0;
+    this.mesh.rotation.y = pane.yaw + Math.PI;
     scene.add(this.mesh);
   }
 
@@ -89,7 +90,7 @@ class PaneView {
   redraw() {
     this.dirty = false;
     this.shown.set(this.cells);
-    for (const s of this.pending) applyStroke(this.shown, this.pane, s.tool, s.seg, s.max);
+    for (const s of this.pending) applyStroke(this.shown, this.pane, s.tool, s.seg, s.max, s.wide);
     this.cells.forEach((v, i) => { if (v === 0) this.poop[i] = 0; });
     const { cols: cw, rows: ch } = this.pane, data = this.texture.image.data as Uint8Array;
     const smooth = (x: number) => { const t = Math.max(0, Math.min(1, (x - 0.3) / 0.4)); return t * t * (3 - 2 * t); };
@@ -148,18 +149,18 @@ export class Washing {
   needsWork(w: number) { const v = this.views[w]; return !!v && workLeft(v.cells) > 0; }
 
   /** Eigen veeg: meteen tonen en het volgnummer teruggeven. */
-  predict(w: number, tool: Tool, seg: Segment, max: number) {
+  predict(w: number, tool: Tool, seg: Segment, max: number, wide: number) {
     const v = this.views[w];
     this.n++;
-    if (v) { v.pending.push({ n: this.n, tool, seg, max }); v.dirty = true; }
+    if (v) { v.pending.push({ n: this.n, tool, seg, max, wide }); v.dirty = true; }
     return this.n;
   }
   /** Een veeg die de server heeft verwerkt; `mine` is het volgnummer als hij van jezelf was. */
-  confirm(w: number, tool: Tool, seg: Segment, max: number, mine: number | null) {
+  confirm(w: number, tool: Tool, seg: Segment, max: number, wide: number, mine: number | null) {
     const v = this.views[w];
     if (!v) return;
     if (mine !== null) this.drop(mine);
-    this.left -= applyStroke(v.cells, v.pane, tool, seg, max);
+    this.left -= applyStroke(v.cells, v.pane, tool, seg, max, wide);
     v.dirty = true;
   }
   drop(n: number) {
@@ -181,6 +182,20 @@ export class Washing {
     const added = this.views[w]?.splat(u) ?? 0;
     this.left += added;
     this.work += added;
+  }
+  /** Een gegooide spons maakt een plek nat. */
+  soak(w: number, u: number, v: number) {
+    const view = this.views[w];
+    if (!view) return;
+    this.left -= soak(view.cells, view.pane, u, v);
+    view.dirty = true;
+  }
+  /** Het sop is opgedroogd in de zon. */
+  dry(w: number) {
+    const view = this.views[w];
+    if (!view) return;
+    this.left += dryOut(view.cells);
+    view.dirty = true;
   }
   draw() { for (const v of this.views) if (v?.dirty) v.redraw(); }
 }
@@ -212,7 +227,8 @@ export class Tools {
     scene.add(this.root);
   }
 
-  show(p: Pane, tool: Tool, u: number, v: number, until: number) {
+  show(p: Pane, tool: Tool, u: number, v: number, until: number, size: number) {
+    this.root.scale.set(size, size, 1);
     const du = u - this.u, dv = v - this.v;
     // De trekker draait mee, zodat het rubber dwars op de beweging staat.
     if (Math.hypot(du, dv) > 0.02) {
@@ -228,7 +244,7 @@ export class Tools {
     this.sponge.visible = tool === 0;
     this.squeegee.visible = tool === 1;
     this.squeegee.rotation.z = this.angle;
-    this.root.rotation.y = p.side > 0 ? Math.PI : 0;
+    this.root.rotation.y = p.yaw + Math.PI;
     paneToWorld(p, u, v, this.root.position, 0.005);
   }
   update(t: number) { if (t > this.until) this.root.visible = false; }

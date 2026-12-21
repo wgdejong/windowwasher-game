@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { Settings } from '../shared/protocol.ts';
+import type { ShopData } from './shop.ts';
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -17,6 +18,8 @@ export class Store {
   settings: Settings = { minutes: 10, dirt: 'normaal', mishaps: true, bots: 0 };
   /** Waar vrienden de server vinden, bijv. http://84.1.2.3:3000. Leeg: het adres van de beheerpagina zelf. */
   address = '';
+  /** Kas, spullen en hoeden. */
+  shop: Partial<ShopData> = {};
   private dir: string;
 
   constructor(dir: string) {
@@ -28,7 +31,11 @@ export class Store {
     if (existsSync(settings)) Object.assign(this.settings, JSON.parse(readFileSync(settings, 'utf8')));
     const address = join(dir, 'adres.json');
     if (existsSync(address)) this.address = JSON.parse(readFileSync(address, 'utf8')).address;
+    const shop = join(dir, 'winkel.json');
+    if (existsSync(shop)) this.shop = JSON.parse(readFileSync(shop, 'utf8'));
   }
+
+  setShop(shop: ShopData) { this.shop = shop; this.write('winkel.json', shop); }
 
   private write(name: string, data: unknown) {
     const file = join(this.dir, name);

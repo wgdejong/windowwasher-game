@@ -1,12 +1,14 @@
-// Stenen gooien, en de cel waar je dan in belandt. Server en client rekenen dezelfde worp uit.
-import { BLOCK_STARTS, colliders, FACADE_Z, HOUSE_H, HOUSE_W, HOUSES_PER_BLOCK, panes } from './street.ts';
+// Stenen en sponzen gooien, en de cel waar je voor een ruit in belandt. Server en client rekenen dezelfde worp uit.
+import { buildings, colliders, panes, relative, STATION, turn, turnYaw } from './street.ts';
 
-/** Hoopjes stenen in de steegjes tussen en naast de huizenblokken. */
-export const stonePiles = [{ x: -2, z: 7 }, { x: 2, z: -7 }, { x: 36.5, z: 7 }, { x: -36.5, z: -7 }];
+/** Hoopjes stenen in de steegjes. */
+export const stonePiles = [turn(0, 0, -11), turn(2, 0, -11), turn(3, 0, -11), turn(0, 8, 12), turn(2, 8, 12), turn(1, 33, -12)];
 export const stoneNear = (x: number, z: number, slack = 0) => stonePiles.some((p) => Math.hypot(x - p.x, z - p.z) < 1.6 + slack);
 
-/** Midden van de cel, ver buiten de straat. `half` is hoe ver je van het midden kunt lopen. */
-export const JAIL = { x: 300, z: 0, half: 2 };
+/** Midden van de cel in het politiebureau. `half` is hoe ver je van het midden kunt lopen. */
+export const JAIL = { ...turn(STATION.k, STATION.cell, -11.15), half: 2, yaw: turnYaw(STATION.k) };
+/** Hier sta je als je vrijkomt: op het plein voor het bureau. */
+export const freeSpot = (slot: number) => turn(STATION.k, 18.5 + slot * 0.85, -6.8);
 export const SENTENCE = 10;
 /** Vastgehouden: vrij, aan de hand van de agent, in de auto, of in de cel. */
 export const HELD = { free: 0, led: 1, car: 2, cell: 3 } as const;
@@ -24,11 +26,15 @@ export function throwStone(px: number, py: number, pz: number, yaw: number, pitc
   const x0 = px + Math.sin(yaw) * 0.3, y0 = py + 1.5, z0 = pz + Math.cos(yaw) * 0.3;
   const at = (t: number): [number, number, number] => [x0 + vx * t, y0 + vy * t - GRAVITY * t * t / 2, z0 + vz * t];
   const end = (t: number, hit: Flight['hit'], w = -1, u = 0, v = 0): Flight => { const [x, y, z] = at(t); return { t, x, y, z, hit, w, u, v, at }; };
+  const M = 0.15; // tot zover steken kozijnen uit
   for (let t = 1 / 60; t < 6; t += 1 / 60) {
     const [x, y, z] = at(t);
-    if (Math.abs(z) >= FACADE_Z - 0.15 && y < HOUSE_H && BLOCK_STARTS.some((s) => x > s && x < s + HOUSE_W * HOUSES_PER_BLOCK)) {
-      const side = Math.sign(z), p = panes.find((q) => q.side === side && Math.abs(x - q.x) < q.w / 2 && Math.abs(y - q.y) < q.h / 2);
-      return p ? end(t, 'glass', p.index, p.w / 2 - side * (x - p.x), y - p.y + p.h / 2) : end(t, 'wall');
+    if (buildings.some((b) => y < b.h && x > b.minX - M && x < b.maxX + M && z > b.minZ - M && z < b.maxZ + M)) {
+      for (const p of panes) {
+        const { right, out } = relative(p, x, z);
+        if (Math.abs(out) < 0.4 && Math.abs(right) < p.w / 2 && Math.abs(y - p.y) < p.h / 2) return end(t, 'glass', p.index, p.w / 2 + right, y - p.y + p.h / 2);
+      }
+      return end(t, 'wall');
     }
     if (y < 0.06) return end(t, 'ground');
     if (colliders.some((b) => b.h < 10 && y < b.h && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ)) return end(t, 'thing');

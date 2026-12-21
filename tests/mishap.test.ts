@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BIRD_WAIT, splat } from '../shared/mishap.ts';
-import { FACADE_Z, panes, taps } from '../shared/street.ts';
+import { inFront, panes, taps } from '../shared/street.ts';
 import { decode, isDone, workLeft } from '../shared/wash.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
 import { Room } from '../server/room.ts';
@@ -10,6 +10,7 @@ function setup(n = 1, random = Math.random) {
   const room = new Room(), msgs: ServerMsg[] = [];
   const players = Array.from({ length: n }, (_, i) => room.join(`P${i}`, i, (m) => { if (i === 0 && m.t !== 'snap') msgs.push(structuredClone(m)); }));
   room.mishaps.random = random;
+  room.events.random = () => 1e6; // geen storm of hitte; zie fun.test.ts
   room.beginRound();
   return { room, msgs, players, p: players[0]! };
 }
@@ -55,11 +56,11 @@ test('met duwen jaag je de vogel weg, maar niet van een afstand', () => {
   const { room, msgs, p } = setup();
   const w = cleanOne(room);
   assert.ok(run(room, 60, () => !!room.mishaps.bird));
-  Object.assign(p.state, { x: w.x + 12, z: 0 });
+  Object.assign(p.state, inFront(w, 12, 5));
   room.push(p);
   assert.ok(room.mishaps.bird);
   run(room, 1);
-  Object.assign(p.state, { x: w.x, z: w.side * (FACADE_Z - 1.5) });
+  Object.assign(p.state, inFront(w, 0, 1.5));
   room.push(p);
   assert.equal(room.mishaps.bird, null);
   run(room, BIRD_WAIT + 1);
@@ -68,8 +69,8 @@ test('met duwen jaag je de vogel weg, maar niet van een afstand', () => {
 });
 
 test('de hond vindt iedereen: voor elk benedenraam, bij elke kraan en bij de bus, van beide kanten', () => {
-  const spots = [...panes.filter((q) => q.ground).map((q) => [q.x, q.side * (FACADE_Z - 1)]), ...taps.map((t) => [t.x, t.side * (FACADE_Z - 0.8)]), [0, 0.2], [3.2, -2.3]] as [number, number][];
-  for (const [x, z] of spots) {
+  const spots = [...panes.filter((q) => q.ground).map((q) => inFront(q, 0, 1)), ...taps.map((t) => inFront(t, 0, 0.8)), { x: 0, z: 0.2 }, { x: 3.2, z: -2.3 }, { x: 4, z: 27 }];
+  for (const { x, z } of spots) {
     for (const side of [0.1, 0.9]) {
       const { room, msgs, p } = setup(1, () => side);
       const stay = () => { if (p.state.stun <= 0) Object.assign(p.state, { x, z }); return msgs.some((m) => m.t === 'dog' && m.e === 'hit'); };

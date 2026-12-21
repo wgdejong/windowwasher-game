@@ -1,5 +1,5 @@
 // Ladders: ze liggen op de grond, worden gedragen, of staan onder een bovenraam.
-import { FACADE_Z, panes, type Pane } from './street.ts';
+import { inFront, panes, relative, type Pane } from './street.ts';
 
 export interface Ladder {
   /** Speler die hem draagt, of 0. */
@@ -16,18 +16,22 @@ export const LADDER_FOOT = 1.1, LADDER_LEAN = 3.45;
 export const CLIMB_TOP = 2.6;
 export const CLIMB_SPEED = 2.4;
 
-/** Minder ladders dan spelers, dus er moet overlegd worden. */
-export const ladderCount = (players: number) => Math.ceil(players / 2);
+/** Minder ladders dan spelers, dus er moet overlegd worden. `extra` zijn er bijgekocht. */
+export const ladderCount = (players: number, extra = 0) => Math.ceil(players / 2) + extra;
 
-export const ladderFoot = (p: Pane) => ({ x: p.x, z: p.side * (FACADE_Z - LADDER_FOOT), yaw: p.side > 0 ? 0 : Math.PI });
+export const ladderFoot = (p: Pane) => ({ ...inFront(p, 0, LADDER_FOOT), yaw: p.yaw });
 
-/** Afstand van de klimmer tot de gevel (als z-waarde) bij een bepaalde hoogte. */
-export const climbZ = (p: Pane, y: number) => p.side * (FACADE_Z - LADDER_FOOT + (LADDER_FOOT - 0.15) * (y / LADDER_LEAN) - 0.3);
+/** Waar je op de ladder staat bij een bepaalde hoogte. */
+export const climbSpot = (p: Pane, y: number) => inFront(p, 0, LADDER_FOOT + 0.3 - (LADDER_FOOT - 0.15) * (y / LADDER_LEAN));
 
 /** Het bovenraam waar je een ladder onder kunt zetten. */
 export function upperPaneAt(x: number, y: number, z: number, slack = 0): Pane | undefined {
   if (y > 0.5) return undefined;
-  return panes.find((p) => !p.ground && p.side * z > FACADE_Z - 2.4 - slack && p.side * z < FACADE_Z && Math.abs(x - p.x) < 1 + slack);
+  return panes.find((p) => {
+    if (p.ground) return false;
+    const { right, out } = relative(p, x, z);
+    return out > 0 && out < 2.4 + slack && Math.abs(right) < 1 + slack;
+  });
 }
 
 /** De dichtstbijzijnde ladder die niemand draagt, als je erbij kunt. */

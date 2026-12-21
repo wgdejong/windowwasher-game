@@ -34,6 +34,14 @@
     <div id="bird-marker" class="marker" hidden></div>
     <div id="dog-marker" class="marker" hidden></div>
     <div id="police-marker" class="marker" hidden></div>
+    <div id="dirt-marker" class="marker" hidden></div>
+    <div id="rush-marker" class="marker" hidden></div>
+    <div id="foam"></div>
+    <div id="corner">
+      <canvas id="map" role="img" aria-label="Kaart van de wijk"></canvas>
+      <div id="cash-row"><b id="cash">Kas € 0</b></div>
+    </div>
+    <div id="event" role="status" hidden></div>
     <div id="fade"></div>
     <div id="jail" role="status" hidden>Je zit in de gevangenis <b id="jail-left"></b></div>
     <ul id="players"></ul>
@@ -46,7 +54,8 @@
       <b>WASD</b> lopen, <b>Shift</b> rennen<br>
       <b>Spatie</b> springen, <b>F</b> duwen<br>
       <b>E</b> gebruiken, <b>R</b> ladder<br>
-      <b>G</b> steen pakken of gooien<br>
+      <b>T</b> spons gooien, <b>G</b> steen<br>
+      <b>B</b> winkel bij de bus<br>
       <b>1</b> zwaaien, <b>2</b> juichen<br>
       <b>3</b> dansen, <b>4</b> uitlachen<br>
       <b>Enter</b> chatten, <b>M</b> geluid<br>
@@ -64,11 +73,22 @@
     <div id="result" class="card" role="dialog" aria-labelledby="result-title" hidden>
       <h2 id="result-title"></h2>
       <p id="result-text"></p>
+      <ul id="result-awards"></ul>
       <table>
         <thead><tr><th>Speler</th><th>Gesopt</th><th>Getrokken</th><th>Geduwd</th></tr></thead>
         <tbody id="result-rows"></tbody>
       </table>
+      <p id="result-money"></p>
       <button id="result-close" type="button">Verder</button>
+    </div>
+    <div id="shop" class="card" role="dialog" aria-labelledby="shop-title" hidden>
+      <h2 id="shop-title">Winkel in de bus</h2>
+      <p>In de kas: <b id="shop-money"></b></p>
+      <div id="shop-lists">
+        <section><h3>Voor iedereen</h3><ul id="shop-gear"></ul></section>
+        <section><h3>Voor op je hoofd</h3><ul id="shop-hats"></ul></section>
+      </div>
+      <button id="shop-close" type="button">Sluiten</button>
     </div>
     <div id="notice" class="card" role="alert" hidden>
       <p id="notice-text"></p>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CLIMB_TOP, ladderCount, ladderFoot, upperPaneAt } from '../shared/ladder.ts';
 import { NO_INPUT, RADIUS } from '../shared/movement.ts';
-import { colliders, panes, type Pane } from '../shared/street.ts';
+import { colliders, inFront, panes, type Pane } from '../shared/street.ts';
 import { Room, type Player } from '../server/room.ts';
 
 function setup(n: number) {
@@ -17,6 +17,8 @@ function hold(room: Room, p: Player, ticks: number, mx: number, mz: number, jump
   for (let i = 0; i < ticks; i++) { room.input(p, ++seq, { mx, mz, run: false, jump }); room.tick(); }
 }
 const upperDirty = (room: Room) => panes.find((p) => !p.ground && room.round.cells[p.index])!;
+/** Omhoog (of omlaag) op de ladder onder dit raam. */
+const up = (w: Pane, k = 1): [number, number] => [Math.sin(w.yaw) * k, Math.cos(w.yaw) * k];
 function placeAt(room: Room, p: Player, w: Pane) {
   at(p, room.ladders[0]!.x, room.ladders[0]!.z);
   room.ladder(p, 'take');
@@ -47,7 +49,7 @@ test('ladder pakken, dragen, neerzetten, beklimmen, zemen en weer afdalen', () =
   assert.equal(p!.state.ladder, w.index);
   room.wash(p!, w.index);
   assert.equal(p!.wash, -1, 'onderaan de ladder kun je nog niet zemen');
-  hold(room, p!, 60, 0, w.side);
+  hold(room, p!, 60, ...up(w));
   assert.equal(p!.state.y, CLIMB_TOP);
   room.wash(p!, w.index);
   assert.equal(p!.wash, w.index);
@@ -56,7 +58,7 @@ test('ladder pakken, dragen, neerzetten, beklimmen, zemen en weer afdalen', () =
   assert.ok(room.round.left < before);
 
   room.wash(p!, -1);
-  hold(room, p!, 60, 0, -w.side);
+  hold(room, p!, 60, ...up(w, -1));
   assert.deepEqual([p!.state.ladder, p!.state.y], [-1, 0]);
 });
 
@@ -65,7 +67,7 @@ test('loslaten laat je vallen tot op de grond', () => {
   const w = upperDirty(room);
   placeAt(room, p!, w);
   room.ladder(p!, 'climb');
-  hold(room, p!, 60, 0, w.side);
+  hold(room, p!, 60, ...up(w));
   hold(room, p!, 1, 0, 0, true);
   assert.equal(p!.state.ladder, -1);
   hold(room, p!, 30, 0, 0);
@@ -88,9 +90,10 @@ test('van onderaf duwen schudt iemand van de ladder en hij blijft niet in de gev
   const w = upperDirty(room);
   placeAt(room, a!, w);
   room.ladder(a!, 'climb');
-  hold(room, a!, 60, 0, w.side);
+  hold(room, a!, 60, ...up(w));
   room.wash(a!, w.index);
-  at(b!, w.x, w.side * 6.6, w.side > 0 ? 0 : Math.PI);
+  const below = inFront(w, 0, 1.9);
+  at(b!, below.x, below.z, w.yaw);
   room.push(b!);
   assert.deepEqual([a!.state.ladder, a!.wash, a!.water], [-1, -1, 0.5]);
   for (let i = 0; i < 90; i++) room.tick();

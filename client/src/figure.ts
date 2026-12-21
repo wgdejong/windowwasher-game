@@ -112,6 +112,59 @@ export class Figure {
     }
   }
 
+  private hat = 0;
+  private hatParts: THREE.Group | null = null;
+  /** Naamlabel boven de hoed houden. */
+  get top() { return this.hat ? 2.7 : 2.15; }
+  private spinner: THREE.Object3D | null = null;
+  /** Hoed uit de winkel, bovenop de pet; zie HATS. */
+  setHat(n: number) {
+    if (n === this.hat) return;
+    this.hat = n;
+    if (this.hatParts) this.head.remove(this.hatParts);
+    this.hatParts = this.spinner = null;
+    if (!n) return;
+    const g = new THREE.Group(), mat = (color: string, roughness = 0.7, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const put = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+    if (n === 1) {
+      const straw = mat('#e8c76a', 0.95);
+      put(new THREE.CylinderGeometry(0.56, 0.6, 0.035, 36), straw, 0, 0, 0);
+      put(new THREE.SphereGeometry(0.34, 30, 14, 0, Math.PI * 2, 0, Math.PI / 2), straw, 0, 0, 0);
+      put(new THREE.CylinderGeometry(0.345, 0.35, 0.08, 36, 1, true), mat('#c23b32'), 0, 0.05, 0);
+    } else if (n === 2) {
+      const black = mat('#1f2226', 0.35);
+      put(new THREE.CylinderGeometry(0.46, 0.46, 0.035, 36), black, 0, 0.02, 0);
+      put(new THREE.CylinderGeometry(0.34, 0.31, 0.56, 36), black, 0, 0.3, 0);
+      put(new THREE.CylinderGeometry(0.325, 0.32, 0.09, 36), mat('#a3302a'), 0, 0.09, 0);
+    } else if (n === 3) {
+      const duck = mat('#ffd83a', 0.4), beak = mat('#f08a24', 0.5), eye = mat('#16110f', 0.1);
+      put(new THREE.SphereGeometry(0.25, 28, 20).scale(1, 0.75, 1.3), duck, 0, 0.42, -0.02);
+      put(new THREE.SphereGeometry(0.17, 24, 18), duck, 0, 0.66, 0.16);
+      put(new THREE.ConeGeometry(0.1, 0.22, 14).rotateX(-1.1), duck, 0, 0.52, -0.34);
+      put(new THREE.SphereGeometry(0.08, 16, 10).scale(1.2, 0.4, 1.2), beak, 0, 0.63, 0.35);
+      for (const s of [1, -1]) put(new THREE.SphereGeometry(0.025, 10, 8), eye, s * 0.09, 0.71, 0.29);
+    } else if (n === 4) {
+      put(new THREE.CylinderGeometry(0.015, 0.015, 0.16, 8), mat('#5b646b'), 0, 0.38, 0);
+      this.spinner = put(new THREE.BoxGeometry(0.72, 0.02, 0.09), mat('#e8483f', 0.4), 0, 0.46, 0);
+      put(new THREE.SphereGeometry(0.035, 12, 10), mat('#f6c945'), 0, 0.48, 0);
+    } else if (n === 5) {
+      const orange = mat('#f0642c', 0.5);
+      put(new THREE.BoxGeometry(0.62, 0.05, 0.62), orange, 0, 0.12, 0);
+      put(new THREE.CylinderGeometry(0.05, 0.27, 0.72, 28), orange, 0, 0.48, 0);
+      put(new THREE.CylinderGeometry(0.135, 0.185, 0.16, 28), mat('#f7f5ef'), 0, 0.5, 0);
+    } else {
+      const gold = mat('#f3c033', 0.22, 0.85);
+      put(new THREE.CylinderGeometry(0.33, 0.31, 0.15, 36, 1, true), Object.assign(gold.clone(), { side: THREE.DoubleSide }), 0, 0.14, 0);
+      for (let i = 0; i < 7; i++) {
+        const a = i / 7 * Math.PI * 2;
+        put(new THREE.ConeGeometry(0.075, 0.2, 12), gold, Math.sin(a) * 0.32, 0.3, Math.cos(a) * 0.32);
+        put(new THREE.SphereGeometry(0.035, 12, 10), mat(i % 2 ? '#e8483f' : '#2f7fe0', 0.15), Math.sin(a) * 0.33, 0.42, Math.cos(a) * 0.33);
+      }
+    }
+    g.position.y = 0.24;
+    this.head.add(this.hatParts = g);
+  }
+
   push() { this.pushing = 0.35; }
   holdRock(on: boolean) { this.rock.visible = on; }
   emote(e: number) { this.emoteKind = e; this.emoteLeft = EMOTE_TIME; }
@@ -155,6 +208,7 @@ export class Figure {
 
   update(dt: number, x: number, y: number, z: number, yaw: number, stunned: boolean, washing: boolean, water: number, climbing: boolean, carrying: boolean) {
     this.time += dt;
+    if (this.spinner) this.spinner.rotation.y += dt * (4 + this.walk * 30);
     const speed = dt > 0 ? Math.hypot(x - this.root.position.x, z - this.root.position.z) / dt : 0;
     const airborne = !climbing && y > 0.05 && Math.abs(y - this.root.position.y) > 0.004;
     this.root.position.set(x, y, z);

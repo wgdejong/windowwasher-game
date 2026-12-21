@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { angleDelta } from '../../shared/movement.ts';
 import type { Spot } from '../../shared/protocol.ts';
 import { JAIL, type Flight } from '../../shared/stone.ts';
-import { FACADE_Z, panes } from '../../shared/street.ts';
+import { panes, STATION, turn } from '../../shared/street.ts';
 import { Figure } from './figure.ts';
 import type { Sound } from './sound.ts';
+import { buildStationSigns, textPlane } from './station.ts';
 import { paneToWorld, type Sparks } from './washing.ts';
 
 /** Barsten rond een gat met scherpe randen. */
@@ -52,26 +53,9 @@ function crackedGlass(w: number, u: number, v: number) {
   map.anisotropy = 4;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.h), new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.2 }));
   paneToWorld(p, p.w / 2, p.h / 2, mesh.position, 0.008);
-  mesh.rotation.y = p.side > 0 ? Math.PI : 0;
+  mesh.rotation.y = p.yaw + Math.PI;
   mesh.renderOrder = 2;
   return mesh;
-}
-
-function textPlane(text: string, w: number, h: number, color: string, background: string | null) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = Math.round(512 * h / w);
-  const g = canvas.getContext('2d')!;
-  if (background) { g.fillStyle = background; g.fillRect(0, 0, canvas.width, canvas.height); }
-  g.fillStyle = color;
-  g.font = `bold ${canvas.height * 0.72}px "Trebuchet MS", sans-serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, 256, canvas.height * 0.53, 480);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map, transparent: !background, roughness: 0.6 }));
 }
 
 /** Strepen, letters en zwaailicht op de gewone auto. */
@@ -112,8 +96,7 @@ function buildJail() {
     g.add(mesh);
     return mesh;
   };
-  put(new THREE.CircleGeometry(90, 40).rotateX(-Math.PI / 2), mat('#86b35c'), 0, -0.03, 0).castShadow = false;
-  put(new THREE.PlaneGeometry(R * 2, R * 2).rotateX(-Math.PI / 2), mat('#8f979c'), 0, 0, 0);
+  put(new THREE.PlaneGeometry(R * 2, R * 2).rotateX(-Math.PI / 2), mat('#8f979c'), 0, 0.03, 0);
   const wall = mat('#b9c2bd'), low = mat('#6f8f86'), steel = mat('#7d878e', 0.35, 0.7), wood = mat('#a9773f');
   for (const [x, z, ry] of [[0, -R, 0], [-R, 0, Math.PI / 2], [R, 0, -Math.PI / 2]] as const) {
     put(new THREE.PlaneGeometry(R * 2, H), wall, x, H / 2, z, ry);
@@ -133,7 +116,7 @@ function buildJail() {
   for (const z of [0.15, 1.95]) put(new THREE.BoxGeometry(0.8, 0.5, 0.08), wood, -R + 0.45, 0.25, -R + z);
   put(new THREE.CylinderGeometry(0.22, 0.17, 0.36, 24), steel, R - 0.4, 0.18, -R + 0.45);
   const sign = textPlane('Ramen zijn om te zemen', 2.3, 0.3, '#2b2320', '#f6c945');
-  sign.position.set(-0.6, 2.75, -R + 0.02);
+  sign.position.set(-1.05, 2.75, -R + 0.02);
   g.add(sign);
   // Turfstreepjes van eerdere glazenwassers.
   for (let i = 0; i < 14; i++) {
@@ -143,10 +126,12 @@ function buildJail() {
     m.castShadow = false;
   }
   g.position.set(JAIL.x, 0, JAIL.z);
+  g.rotation.y = JAIL.yaw;
   return g;
 }
 
-interface Sample { time: number; car: [number, number] | null; cop: Spot | null }
+interface Sample { time: number; car: [x: number, z: number, yaw: number] | null; cop: Spot | null }
+const GARAGE = turn(STATION.k, STATION.garage, -8.5);
 
 export class PoliceView {
   readonly car = new THREE.Vector3();
@@ -156,7 +141,9 @@ export class PoliceView {
   private cop = new Figure(0, 1, false, true);
   private samples: Sample[] = [];
   private glass = new Map<number, THREE.Mesh>();
-  private flying: { f: Flight; since: number; mesh: THREE.Mesh }[] = [];
+  private flying: { f: Flight; since: number; mesh: THREE.Mesh; by: number; sponge: boolean }[] = [];
+  private door: (open: number) => void;
+  private open = 0;
   private ring = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 8, 28), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true }));
   private scene: THREE.Scene;
   private sparks: Sparks;
@@ -172,6 +159,8 @@ export class PoliceView {
     this.group.visible = this.cop.root.visible = this.ring.visible = false;
     // Het licht blijft altijd in de scène staan: erbij en eraf zetten geeft een hapering.
     scene.add(car, this.glow, this.cop.root, this.ring, buildJail());
+    this.door = buildStationSigns(scene);
+    this.door(0);
   }
 
   get here() { return this.group.visible; }
@@ -200,33 +189,49 @@ export class PoliceView {
     }
   }
 
-  throw(f: Flight, t: number) {
-    const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11), new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.95, flatShading: true }));
+  throw(f: Flight, t: number, by: number, sponge: boolean) {
+    const mesh = sponge ? new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.2), new THREE.MeshStandardMaterial({ color: '#f6c945', roughness: 0.8 }))
+      : new THREE.Mesh(new THREE.DodecahedronGeometry(0.11), new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.95, flatShading: true }));
     mesh.castShadow = true;
     this.scene.add(mesh);
-    this.flying.push({ f, since: t, mesh });
+    this.flying.push({ f, since: t, mesh, by, sponge });
+  }
+  private drop(mesh: THREE.Mesh) {
+    this.scene.remove(mesh);
+    mesh.geometry.dispose();
+    (mesh.material as THREE.Material).dispose();
+  }
+  /** De spons van deze speler heeft onderweg iemand geraakt. */
+  splat(by: number, at: THREE.Vector3) {
+    const hit = this.flying.find((o) => o.sponge && o.by === by);
+    if (hit) { this.drop(hit.mesh); this.flying = this.flying.filter((o) => o !== hit); }
+    this.wet(at);
+  }
+  private wet(at: THREE.Vector3) {
+    this.sparks.emit(at, '#ffffff', 22, 0.5, 3, 9);
+    this.sparks.emit(at, '#8fdcff', 14, 0.4, 3.5, 12);
+    this.sound.splat(at);
   }
 
   /** Kringetje op de plek waar je steen terechtkomt; rood als daar een ruit zit. */
-  aim(f: Flight | null, camera: THREE.Camera) {
+  aim(f: Flight | null, camera: THREE.Camera, sponge = false) {
     this.ring.visible = !!f;
     if (!f) return;
     this.ring.position.set(f.x, f.y, f.z);
     this.ring.quaternion.copy(camera.quaternion);
     this.ring.scale.setScalar(Math.max(1, this.ring.position.distanceTo(camera.position) / 9));
-    (this.ring.material as THREE.MeshBasicMaterial).color.set(f.hit === 'glass' && !this.glass.has(f.w) ? '#ff3b2f' : '#ffffff');
+    (this.ring.material as THREE.MeshBasicMaterial).color.set(f.hit === 'glass' && !this.glass.has(f.w) ? (sponge ? '#39b6ff' : '#ff3b2f') : '#ffffff');
   }
 
   update(t: number, serverTime: number, dt: number) {
-    this.flying = this.flying.filter(({ f, since, mesh }) => {
+    this.flying = this.flying.filter(({ f, since, mesh, sponge }) => {
       const age = t - since;
       if (age < f.t) { mesh.position.set(...f.at(age)); mesh.rotation.set(age * 9, age * 7, 0); return true; }
-      this.scene.remove(mesh);
-      mesh.geometry.dispose();
-      (mesh.material as THREE.Material).dispose();
+      this.drop(mesh);
       const at = new THREE.Vector3(f.x, f.y, f.z);
+      if (sponge) { this.wet(at); return false; }
       if (f.hit === 'glass' && !this.glass.has(f.w)) {
-        at.z = Math.sign(f.z) * (FACADE_Z - 0.3);
+        paneToWorld(panes[f.w]!, f.u, f.v, at, 0.15);
         this.sparks.emit(at, '#e6f7ff', 45, 0.7, 3.5, 11);
         this.sound.glass(at);
       } else if (f.hit !== 'glass') {
@@ -236,28 +241,27 @@ export class PoliceView {
       return false;
     });
 
+    // De roldeur gaat omhoog als de auto erdoor moet.
+    const near = this.group.visible && Math.hypot(this.car.x - GARAGE.x, this.car.z - GARAGE.z) < 13;
+    this.open = Math.max(0, Math.min(1, this.open + (near ? 2.6 : -1.3) * dt));
+    this.door(this.open);
+
     const s = this.samples;
     while (s.length > 2 && s[1]!.time <= serverTime) s.shift();
     const a = s[0], b = s[1] ?? a;
     if (!a || !b) return;
     const k = s[1] ? Math.max(0, Math.min(1, (serverTime - a.time) / (b.time - a.time))) : 0;
-    const was = this.car.x;
     this.group.visible = !!a.car && !!b.car;
     if (a.car && b.car) {
-      this.car.set(a.car[0] + (b.car[0] - a.car[0]) * k, 0, 0);
+      this.car.set(a.car[0] + (b.car[0] - a.car[0]) * k, 0, a.car[1] + (b.car[1] - a.car[1]) * k);
       this.group.position.copy(this.car);
-      this.group.rotation.y = b.car[1] > 0 ? 0 : Math.PI;
+      const yaw = a.car[2] + angleDelta(a.car[2], b.car[2]) * k;
+      this.group.rotation.y = yaw - Math.PI / 2;
       const flash = Math.floor(t * 7) % 2;
       this.lamps.forEach((m, i) => { m.emissiveIntensity = i === flash ? 2.5 : 0.15; });
-      this.glow.position.set(this.car.x - 0.4 * b.car[1], 2, flash ? 0.8 : -0.8);
+      this.glow.position.set(this.car.x + Math.cos(yaw) * (flash ? 0.8 : -0.8), 2, this.car.z - Math.sin(yaw) * (flash ? 0.8 : -0.8));
       this.glow.intensity = 7;
       this.sound.siren(this.car);
-      // Dwars door de heg aan het eind van de straat.
-      if (Math.abs(was - this.car.x) < 5 && (Math.abs(was) - 39.8) * (Math.abs(this.car.x) - 39.8) < 0) {
-        const at = new THREE.Vector3(Math.sign(this.car.x) * 39.5, 1, 0);
-        this.sparks.emit(at, '#4e9a3c', 60, 2, 5, 8);
-        this.sound.rustle(at);
-      }
     } else this.glow.intensity = 0;
 
     const root = this.cop.root;

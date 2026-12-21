@@ -94,6 +94,8 @@ export async function startApp(o: AppOptions) {
   const files = loadFiles(o.distDir);
   const room = new Room();
   room.settings = store.settings;
+  room.shop.load(store.shop);
+  room.shop.onChange = () => store.setShop(room.shop.data);
   const online = new Map<string, { ws: WebSocket; player: Player }>();
   const sessions = new Map<string, { expires: number; pw: string }>();
   const badKeys = new Limiter(20, 60_000);
@@ -367,6 +369,12 @@ export async function startApp(o: AppOptions) {
         if (LADDER_ACTIONS.includes(msg.a)) room.ladder(p, msg.a);
       } else if (msg.t === 'stone') {
         if (Number.isFinite(msg.yaw) && Number.isFinite(msg.pitch)) room.police.stone(p, msg.yaw, msg.pitch);
+      } else if (msg.t === 'sponge') {
+        if (Number.isFinite(msg.yaw) && Number.isFinite(msg.pitch)) room.sponges.throw(p, msg.yaw, msg.pitch);
+      } else if (msg.t === 'buy') {
+        room.shop.buy(p, msg.item);
+      } else if (msg.t === 'hat') {
+        room.shop.wear(p, msg.hat);
       } else if (msg.t === 'emote') {
         room.emote(p, msg.e);
       } else if (msg.t === 'wash') {

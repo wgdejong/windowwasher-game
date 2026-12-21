@@ -1,15 +1,27 @@
 // Wie een ruit ingooit, wordt opgehaald: de politieauto komt, een agent pakt je op en je zit even vast.
-import { DT, step, type MoveState, newState } from '../shared/movement.ts';
-import { HELD, JAIL, REPAIR, SENTENCE, stoneNear, throwStone } from '../shared/stone.ts';
-import { spawnPoint } from '../shared/street.ts';
+import { angleDelta, DT, step, type MoveState, newState } from '../shared/movement.ts';
+import { PAY } from '../shared/gear.ts';
+import { freeSpot, HELD, JAIL, REPAIR, SENTENCE, stoneNear, throwStone } from '../shared/stone.ts';
+import { inFront, relative, RING, ringAhead, ringAt, ringOf, STATION, toCorner, turn, turnYaw, type Wall } from '../shared/street.ts';
 import type { Player, Room } from './room.ts';
 import { Walker } from './route.ts';
 
-/** Hier komt de auto uit de heg aan het eind van de straat, en hier verdwijnt hij weer. */
-const FAR = 54, TOP_SPEED = 16, STOP_BEFORE = 2.9;
+const TOP_SPEED = 16, STOP_BEFORE = 2.9;
+/** Waar de oprit van de garage op het rondje uitkomt, en hoeveel meter verderop de auto midden op de weg rijdt. */
+const EXIT = turn(STATION.k, STATION.garage, 0), GATE = ringOf(EXIT.x, EXIT.z).s, MERGE = 4;
+const STRAIGHT = 9, DRIVEWAY = STRAIGHT + 6;
+
+/** Van binnen in de garage (0) tot op de weg (DRIVEWAY). `dir` is de kant waar hij op draait. */
+function driveway(d: number, dir: number): Wall {
+  const k = STATION.k, a = STATION.garage;
+  if (d < STRAIGHT) return { ...turn(k, a, -13 + d), yaw: turnYaw(k) };
+  const t = Math.min(1, (d - STRAIGHT) / (DRIVEWAY - STRAIGHT)), u = 1 - t;
+  return { ...turn(k, a + dir * MERGE * t * t, -4 * u * u), yaw: turnYaw(k, Math.atan2(dir * MERGE * 2 * t, 8 * u)) };
+}
 const CHASE_TIME = 14, CHASE_MAX = 25, LEAD_TIME = 10;
 
-interface Car { x: number; dir: 1 | -1; v: number; phase: 'come' | 'chase' | 'lead' | 'go' | 'leave'; target: number; side: number; since: number }
+/** `s` is de plek op het rondje, `d` die op de oprit. */
+interface Car { x: number; z: number; yaw: number; s: number; d: number; dir: 1 | -1; v: number; phase: 'out' | 'come' | 'chase' | 'lead' | 'go' | 'in'; target: number; side: number; since: number }
 
 export class Police {
   broken = new Map<number, { u: number; v: number; until: number }>();
@@ -32,11 +44,14 @@ export class Police {
     p.stone = false;
     s.yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
     const from: [number, number, number] = [s.x, s.y, s.z], f = throwStone(...from, s.yaw, pitch);
-    room.broadcast({ t: 'throw', by: p.id, from, yaw: s.yaw, pitch });
+    room.broadcast({ t: 'throw', by: p.id, from, yaw: s.yaw, pitch, sponge: false });
     if (f.hit === 'glass') this.flying.push({ by: p.id, w: f.w, u: f.u, v: f.v, at: room.time + f.t });
   }
 
   brokenMsg() { return { t: 'broken' as const, l: [...this.broken].map(([w, b]): [number, number, number] => [w, b.u, b.v]) }; }
+
+  /** Een spons in zijn gezicht: de agent moet even bijkomen. */
+  splash() { if (this.car?.phase === 'chase' && this.cop) this.cop.state.stun = 1.4; }
 
   /** Nieuwe ronde: alles weer heel. */
   repairAll() {
@@ -56,6 +71,9 @@ export class Police {
       const by = room.players.get(f.by);
       if (!by) continue;
       room.onEvent(`${by.name} gooit een ruit in`);
+      room.earn(PAY.glass);
+      if (room.round.playing) room.round.row(by).glass++;
+      room.residents.angry(f.w);
       if (!by.state.held && !this.wanted.includes(by.id)) this.wanted.push(by.id);
     }
     this.flying = this.flying.filter((o) => o.at > time);
@@ -76,8 +94,9 @@ export class Police {
     }
     if (this.car) this.tickCar(this.car);
     else if (this.wanted.length) {
-      const dir = Math.random() < 0.5 ? 1 : -1, id = this.wanted[0]!;
-      this.car = { x: -dir * FAR, dir, v: TOP_SPEED, phase: 'come', target: id, side: 1, since: this.room.time };
+      const id = this.wanted[0]!, { x, z } = this.room.players.get(id)!.state, { s } = ringOf(x, z);
+      const dir = ringAhead(GATE, s, 1) < ringAhead(GATE, s, -1) ? 1 : -1;
+      this.car = { ...driveway(0, dir), s: GATE, d: 0, dir, v: 0, phase: 'out', target: id, side: 1, since: this.room.time };
       this.say('come', id);
     }
   }
@@ -85,18 +104,27 @@ export class Police {
   private say(e: 'come' | 'arrest' | 'drive' | 'jail' | 'free', id: number) { this.room.broadcast({ t: 'police', e, id }); }
   private phase(car: Car, phase: Car['phase']) { car.phase = phase; car.since = this.room.time; }
 
-  /** Rijdt vooruit en remt netjes af; geeft true als hij er is. */
-  private drive(car: Car, to: number, stop: boolean) {
-    const left = (to - car.x) * car.dir;
+  /** Zet de auto op zijn plek; draaien gaat vloeiend, zodat keren een slipbocht wordt. */
+  private place(car: Car, at: Wall, flip: number) {
+    car.x = at.x;
+    car.z = at.z;
+    car.yaw = angleDelta(0, car.yaw + Math.max(-8 * DT, Math.min(8 * DT, angleDelta(car.yaw, at.yaw + flip))));
+  }
+
+  /** Rijdt `left` meter vooruit over het rondje en remt netjes af; geeft true als hij er is. */
+  private drive(car: Car, left: number) {
     if (left < 0.15) { car.v = 0; return true; }
-    car.v = Math.min(TOP_SPEED, car.v + 13 * DT, stop ? Math.sqrt(2 * 12 * left) : TOP_SPEED);
-    car.x += car.dir * Math.min(left, car.v * DT);
+    const corner = Math.max(0, toCorner(car.s) - 3);
+    car.v = Math.min(TOP_SPEED, car.v + 13 * DT, Math.sqrt(2 * 12 * left), Math.sqrt(81 + 2 * 12 * corner));
+    car.s = (car.s + car.dir * Math.min(left, car.v * DT) + RING) % RING;
+    this.place(car, ringAt(car.s), car.dir > 0 ? 0 : Math.PI);
     // Wie op de rijbaan blijft staan, rolt over de motorkap.
     if (car.v > 4) {
       for (const p of this.room.players.values()) {
-        const { x, y, z } = p.state;
-        if (p.state.held || p.state.ladder >= 0 || this.room.time < p.safeUntil || Math.abs(x - car.x) > 2.4 || Math.abs(z) > 1.25 || y > 1.2) continue;
-        this.room.knock(p, car.dir * 0.4, z < 0 ? -1 : 1, 0.7);
+        const { x, y, z } = p.state, { right, out } = relative(car, x, z);
+        if (p.state.held || p.state.ladder >= 0 || this.room.time < p.safeUntil || Math.abs(out) > 2.4 || Math.abs(right) > 1.25 || y > 1.2) continue;
+        const to = inFront({ x: 0, z: 0, yaw: car.yaw }, right < 0 ? -1 : 1, -0.4);
+        this.room.knock(p, to.x, to.z, 0.7);
         this.room.broadcast({ t: 'push', by: 0, hit: [p.id] });
       }
     }
@@ -105,44 +133,74 @@ export class Police {
 
   private tickCar(car: Car) {
     const { room } = this, target = room.players.get(car.target), since = room.time - car.since;
-    if (!target && car.phase !== 'leave') { this.cop = null; this.phase(car, 'leave'); }
+    if (!target && !['out', 'go', 'in'].includes(car.phase)) this.home(car);
 
-    if (car.phase === 'come') {
-      const stop = Math.max(-35, Math.min(35, target!.state.x - car.dir * STOP_BEFORE));
-      if (!this.drive(car, stop, true)) return;
-      car.side = target!.state.z < 0 ? -1 : 1;
-      this.cop = { state: newState(car.x, car.side * 1.4), walker: new Walker() };
+    if (car.phase === 'out') {
+      car.v = Math.min(9, car.v + 9 * DT);
+      car.d += car.v * DT;
+      this.place(car, driveway(car.d, car.dir), 0);
+      if (car.d < DRIVEWAY) return;
+      car.s = GATE + car.dir * MERGE;
+      if (target) this.phase(car, 'come'); else this.home(car);
+    } else if (car.phase === 'come') {
+      const { s } = ringOf(target!.state.x, target!.state.z), ahead = ringAhead(car.s, s, car.dir);
+      // Is de dader er al achterlangs geglipt, dan stopt hij hier.
+      if (!this.drive(car, ahead > RING / 2 ? 0 : Math.max(0, ahead - STOP_BEFORE))) return;
+      car.side = relative(car, target!.state.x, target!.state.z).right < 0 ? -1 : 1;
+      const at = this.door(car);
+      this.cop = { state: newState(at.x, at.z), walker: new Walker() };
       this.phase(car, 'chase');
     } else if (car.phase === 'chase') {
       const s = this.cop!.state, o = target!.state;
       // Net iets sneller dan jij, en na een tijdje is hij het zat.
       const steps = since > CHASE_TIME ? 2 : Math.floor(since * 10) % 3 ? 1 : 2;
       for (let i = 0; i < steps; i++) step(s, this.cop!.walker.to(s, o.x, o.z, true));
-      if (Math.hypot(o.x - s.x, o.z - s.z) < (o.y > 0.6 ? 1.6 : 1.1) || since > CHASE_MAX) this.arrest(car, target!);
+      if ((s.stun <= 0 && Math.hypot(o.x - s.x, o.z - s.z) < (o.y > 0.6 ? 1.6 : 1.1)) || since > CHASE_MAX) this.arrest(car, target!);
     } else if (car.phase === 'lead') {
-      const s = this.cop!.state, o = target!.state, z = car.side * 1.4;
-      step(s, this.cop!.walker.to(s, car.x, z, true, 0.75));
+      const s = this.cop!.state, o = target!.state, at = this.door(car);
+      step(s, this.cop!.walker.to(s, at.x, at.z, true, 0.75));
       const dx = s.x - o.x, dz = s.z - o.z, d = Math.hypot(dx, dz);
       if (d > 0.9) { o.x += dx / d * (d - 0.9); o.z += dz / d * (d - 0.9); o.yaw = Math.atan2(dx, dz); }
       o.y += (s.y - o.y) * 0.25;
-      if (Math.hypot(s.x - car.x, s.z - z) > 0.6 && since < LEAD_TIME) return;
-      this.cop = null;
+      if (Math.hypot(s.x - at.x, s.z - at.z) > 0.6 && since < LEAD_TIME) return;
       o.held = HELD.car;
-      this.phase(car, 'go');
+      this.home(car);
       this.ride(car, target!);
       this.say('drive', target!.id);
     } else if (car.phase === 'go') {
-      const there = this.drive(car, car.dir * FAR, false);
-      this.ride(car, target!);
+      const there = this.drive(car, ringAhead(car.s, GATE - car.dir * MERGE, car.dir));
+      if (target) this.ride(car, target);
       if (!there) return;
+      car.d = DRIVEWAY;
+      car.v = 5;
+      this.phase(car, 'in');
+    } else {
+      car.v = Math.min(7, car.v + 6 * DT);
+      car.d -= car.v * DT;
+      this.place(car, driveway(car.d, -car.dir), Math.PI);
+      if (target) this.ride(car, target);
+      if (car.d > 0) return;
       this.car = null;
-      Object.assign(target!.state, { x: JAIL.x - 1.5 + target!.slot * 0.6, y: 0, z: JAIL.z, yaw: 0, held: HELD.cell });
-      this.release.set(target!.id, room.time + SENTENCE);
-      this.say('jail', target!.id);
-    } else if (this.drive(car, car.dir * FAR, false)) this.car = null;
+      if (!target || target.state.held !== HELD.car) return;
+      const at = turn(STATION.k, STATION.cell - 1.5 + target.slot * 0.6, -11.15);
+      Object.assign(target.state, { ...at, y: 0, yaw: JAIL.yaw, held: HELD.cell });
+      this.release.set(target.id, room.time + SENTENCE);
+      this.say('jail', target.id);
+    }
   }
 
-  private ride(car: Car, p: Player) { Object.assign(p.state, { x: car.x, y: 0, z: 0, yaw: car.dir * Math.PI / 2 }); }
+  /** Naast het portier aan de kant van de dader. */
+  private door(car: Car) { return inFront(car, car.side * 1.4, 0); }
+
+  /** Terug naar het bureau, langs de kortste kant. */
+  private home(car: Car) {
+    this.cop = null;
+    const far = (dir: 1 | -1) => ringAhead(car.s, GATE - dir * MERGE, dir);
+    car.dir = far(1) < far(-1) ? 1 : -1;
+    this.phase(car, 'go');
+  }
+
+  private ride(car: Car, p: Player) { Object.assign(p.state, { x: car.x, y: 0, z: car.z, yaw: car.yaw }); }
 
   private arrest(car: Car, p: Player) {
     this.wanted = this.wanted.filter((id) => id !== p.id);
@@ -155,8 +213,8 @@ export class Police {
   }
 
   private free(p: Player) {
-    const at = spawnPoint(p.slot);
-    Object.assign(p.state, { ...newState(at.x, at.z) });
+    const at = freeSpot(p.slot);
+    Object.assign(p.state, { ...newState(at.x, at.z), yaw: JAIL.yaw, shoes: p.state.shoes });
     p.safeUntil = this.room.time + 2;
     this.say('free', p.id);
   }

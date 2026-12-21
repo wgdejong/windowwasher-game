@@ -140,7 +140,6 @@ export class Sound {
   clonk(at: THREE.Vector3, metal: boolean) {
     this.tone(metal ? 620 : 210, metal ? 480 : 90, metal ? 0.3 : 0.1, 0.35, { at, type: metal ? 'triangle' : 'sine' });
   }
-  rustle(at?: THREE.Vector3) { for (let i = 0; i < 5; i++) this.hiss(2600, 1300, 0.14, 0.4, { at, delay: i * 0.06 }); }
   swish(at?: THREE.Vector3) { this.hiss(600, 1900, 0.2, 0.2, { at, q: 1.4 }); }
   private high = false;
   siren(at: THREE.Vector3) {
@@ -149,6 +148,18 @@ export class Sound {
     this.tone(f, f * 1.001, 0.6, 0.3, { at: at.clone(), type: 'triangle' });
     this.tone(f * 2, f * 2.002, 0.6, 0.06, { at: at.clone(), type: 'square' });
   }
+  /** Regen en windvlagen, zolang het stormt. */
+  storm() {
+    if (this.once('regen', 0.45)) this.hiss(3200, 2900, 0.8, 0.07, { q: 0.4 });
+    if (this.once('wind', 1.9)) { const f = 260 + Math.random() * 160; this.hiss(f, f * 2.2, 1.3, 0.3, { q: 2.5, pan: Math.random() - 0.5 }); this.hiss(f * 2.2, f, 1.4, 0.24, { q: 2.5, delay: 1.1 }); }
+  }
+  coins(gain: boolean) {
+    if (gain) [1568, 2093, 2637].forEach((f, i) => this.tone(f, f, 0.16, 0.09, { type: 'triangle', delay: i * 0.06 }));
+    else this.tone(330, 180, 0.3, 0.16, { type: 'triangle' });
+  }
+  alarm() { for (let i = 0; i < 2; i++) [659, 880].forEach((f, j) => this.tone(f, f, 0.17, 0.17, { type: 'triangle', delay: i * 0.42 + j * 0.19 })); }
+  creak(at?: THREE.Vector3) { this.tone(240, 520, 0.4, 0.13, { at, type: 'sawtooth' }); }
+  hello(at: THREE.Vector3, cross: boolean) { (cross ? [240, 200, 215, 170] : [330, 420, 370, 470]).forEach((f, i) => this.tone(f, f * (cross ? 0.85 : 1.15), 0.12, 0.13, { at, type: 'sawtooth', delay: i * 0.13 })); }
   door() { this.tone(130, 50, 0.22, 0.6); this.hiss(700, 250, 0.14, 0.4); }
   cell() { this.tone(95, 42, 0.6, 0.6, { type: 'triangle' }); for (const f of [410, 633, 978]) this.tone(f, f * 0.985, 0.9, 0.12); }
   emote(e: number, at?: THREE.Vector3) {
