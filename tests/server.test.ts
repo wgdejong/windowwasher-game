@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -150,14 +150,20 @@ test('beheer: link maken, kicken, vervangen en intrekken', async () => {
 
   const made = await (await post('/api/beheer/friends', { name: 'Sanne' }, auth)).json() as { id: string; key: string };
   assert.equal((await post('/api/beheer/friends', { name: 'sanne' }, auth)).status, 400);
-  assert.ok(!readFileSync(join(dir, 'data', 'spelers.json'), 'utf8').includes(made.key), 'sleutel staat leesbaar op schijf');
+  const linkOf = async () => (await (await fetch(origin + '/api/beheer/status', { headers: auth })).json() as { friends: { id: string; key: string | null }[] }).friends.find((f) => f.id === made.id)?.key;
+  assert.equal(await linkOf(), made.key);
+  // Een link van een oudere versie kent alleen de hash, tot de speler er weer mee binnenkomt.
+  delete app.store.friends.find((f) => f.id === made.id)!.key;
+  assert.equal(await linkOf(), null);
 
   const c = new Client(made.key);
   await c.joined();
+  assert.equal(await linkOf(), made.key);
   assert.equal((await post(`/api/beheer/friends/${made.id}/kick`, {}, auth)).status, 200);
   assert.equal((await c.closed).code, CLOSE.kicked);
 
   const renewed = await (await post(`/api/beheer/friends/${made.id}/link`, {}, auth)).json() as { key: string };
+  assert.equal(await linkOf(), renewed.key);
   assert.equal((await post('/api/check', { key: made.key })).status, 403);
   const d = new Client(renewed.key);
   await d.joined();

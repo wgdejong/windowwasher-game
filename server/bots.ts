@@ -9,7 +9,7 @@ import { TOOL_RADIUS, workLeft, type Segment, type Tool } from '../shared/wash.t
 import type { Player, Room } from './room.ts';
 import { Walker } from './route.ts';
 
-export const BOT_NAMES = ['Robo Rik', 'Robo Truus', 'Robo Koos'];
+export const BOT_NAMES = ['Robo Henk', 'Robo Truus', 'Robo Koos'];
 /** Een mens loopt 1 en haalt met de spons tot 6 m/s. */
 const PACE = 0.88, HAND_SPEED = 2.6;
 /** Eén veeg per zoveel tikken, net zo vaak als nodig om vloeiend te lijken. */

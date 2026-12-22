@@ -21,7 +21,7 @@ Alleen testen? Maak twee links en open ze in twee losse vensters naast elkaar.
    `Remove-NetFirewallRule -DisplayName "Node.js JavaScript Runtime"`
    `New-NetFirewallRule -DisplayName "Windowwasher" -Direction Inbound -Program "C:\Program Files\nodejs\node.exe" -Protocol TCP -LocalPort 3000 -Action Allow`
 3. Dubbelklik op het icoon Windowwasher op je bureaublad, of op `Windowwasher.exe` in deze map. Vanuit een terminal kan ook: `npm.cmd run start:online`.
-4. Vul op http://localhost:3000/beheer je internetadres in bij "Adres voor vrienden" en maak voor elke vriend een link.
+4. Vul op http://localhost:3000/beheer je internetadres in bij "Adres voor vrienden" en maak voor elke vriend een link. De links blijven daar staan, zodat je ze later opnieuw kunt delen.
 
 Niemand komt binnen zonder persoonlijke link. De beheerpagina werkt alleen op deze pc zelf. Het verkeer is niet versleuteld: deel in de chat dus geen geheimen. De browser kan bij vrienden waarschuwen dat de verbinding niet beveiligd is.
 
@@ -115,7 +115,7 @@ Beeldkwaliteit kies je op het startscherm. "Automatisch" begint op hoog en schak
 - `shared/`: regels die server en client allebei gebruiken. `street.ts` is de indeling van de wijk, `gear.ts` de winkel en de verdiensten, `movement.ts` het lopen en botsen, `wash.ts` het zemen, `ladder.ts` de ladders, `mishap.ts` de vogel en de emotes.
 - `server/`: toegang, beheer en de spelstand. `bots.ts` zijn de computerspelers, `mishaps.ts` de vogel en de hond, `police.ts` de stenen en de politie, `route.ts` hoe die de weg vinden, `events.ts` de verrassingen, `residents.ts` de bewoners, `sponges.ts` de sponzen, `shop.ts` de kas en `round.ts` de rondes en prijzen.
 - `client/`: wat je in de browser ziet
-- `data/`: spelers, instellingen, de kas (`winkel.json`) en wachtwoord (gehasht). Deel deze map niet.
+- `data/`: spelers, instellingen, de kas (`winkel.json`) en wachtwoord (gehasht). De persoonlijke links van spelers staan er leesbaar in, dus deel deze map niet.
 
 ## Instellingen (omgevingsvariabelen)
 

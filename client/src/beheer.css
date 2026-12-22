@@ -19,12 +19,14 @@ button.danger { background: none; color: #b3261e; border-color: #b3261e; }
 :focus-visible { outline: 3px solid #f5a623; outline-offset: 2px; }
 #login { max-width: 340px; margin: 12vh auto 0; }
 #login input { width: 100%; margin-bottom: 12px; }
-#link { margin-top: 16px; padding: 4px 16px 16px; border-radius: 10px; background: #fff6da; }
 #friends { margin: 16px 0 0; padding: 0; list-style: none; }
 #friends li { flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid #cfdce5; }
 #friends .who { flex: 1 1 180px; overflow-wrap: anywhere; }
 #friends small { display: block; color: #55677a; }
 #friends .online small { color: #1d7a3a; font-weight: bold; }
+#friends li > div:last-child { flex-basis: 100%; }
+#friends .link { margin: 0; }
+#friends .link input { padding: 5px 10px; font-size: 14px; color: #55677a; background: #f7fafc; }
 #friends button { padding: 5px 10px; font-size: 14px; }
 #log { margin: 0; padding: 0; list-style: none; font-size: 14px; }
 #log time { margin-right: 10px; color: #55677a; font-variant-numeric: tabular-nums; }

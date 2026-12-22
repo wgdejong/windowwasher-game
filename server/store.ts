@@ -1,4 +1,5 @@
-// Spelers en beheerderswachtwoord op schijf. Sleutels worden alleen gehasht bewaard.
+// Spelers en beheerderswachtwoord op schijf. Het wachtwoord wordt alleen gehasht bewaard.
+// De sleutels van spelers staan er leesbaar in, zodat de beheerder een link opnieuw kan delen.
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +9,8 @@ import type { ShopData } from './shop.ts';
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
-export interface Friend { id: string; name: string; hash: string; createdAt: number; lastSeen: number | null }
+/** `key` ontbreekt bij links van vóór deze versie, tot de speler er weer mee binnenkomt. */
+export interface Friend { id: string; name: string; hash: string; key?: string; createdAt: number; lastSeen: number | null }
 interface AdminRecord { salt: string; hash: string }
 
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex');
@@ -64,11 +66,13 @@ export class Store {
 
   findByKey(key: string) {
     const hash = hashKey(key);
-    return this.friends.find((f) => f.hash === hash);
+    const friend = this.friends.find((f) => f.hash === hash);
+    if (friend && !friend.key) { friend.key = key; this.save(); }
+    return friend;
   }
   add(name: string) {
     const key = randomBytes(24).toString('base64url');
-    const friend: Friend = { id: randomUUID(), name, hash: hashKey(key), createdAt: Date.now(), lastSeen: null };
+    const friend: Friend = { id: randomUUID(), name, hash: hashKey(key), key, createdAt: Date.now(), lastSeen: null };
     this.friends.push(friend);
     this.save();
     return { friend, key };
@@ -76,6 +80,7 @@ export class Store {
   renewKey(friend: Friend) {
     const key = randomBytes(24).toString('base64url');
     friend.hash = hashKey(key);
+    friend.key = key;
     this.save();
     return key;
   }

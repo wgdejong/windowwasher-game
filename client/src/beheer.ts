@@ -1,12 +1,12 @@
 // Beheerpagina: links maken en intrekken, zien wie online is, spelers verwijderen.
-interface Friend { id: string; name: string; lastSeen: number | null; online: boolean }
+interface Friend { id: string; name: string; lastSeen: number | null; online: boolean; key: string | null }
 interface Status {
   settings: { minutes: number; dirt: string; mishaps: boolean; bots: number };
   round: { left: number; percent: number } | null;
   address: string;
   uptime: number; memoryMb: number; max: number; friends: Friend[]; log: { time: number; text: string }[];
 }
-interface NewLink { name: string; key: string }
+interface NewLink { id: string }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 class ApiError extends Error {
@@ -38,17 +38,42 @@ let shown = '', shownSettings = '', address: string | null = null;
 function showLogin() {
   $('login').hidden = false;
   $('panel').hidden = true;
-  $('link').hidden = true;
-  $<HTMLInputElement>('link-url').value = '';
+  $('friends').replaceChildren(); // de links horen niet zichtbaar te blijven
   shown = shownSettings = '';
   address = null;
 }
 
-function showLink({ name, key }: NewLink) {
-  $('link').hidden = false;
-  $('link-name').textContent = name;
-  $<HTMLInputElement>('link-url').value = `${address || location.origin}/#${key}`;
-  $('copy').textContent = 'Kopiëren';
+/** Na het maken van een link staat die geselecteerd klaar in de lijst. */
+function selectLink({ id }: NewLink) {
+  const url = document.getElementById(`link-${id}`) as HTMLInputElement | null;
+  url?.scrollIntoView({ block: 'nearest' });
+  url?.select();
+}
+
+function linkRow(f: Friend) {
+  const div = document.createElement('div');
+  if (!f.key) {
+    div.className = 'hint';
+    div.textContent = `De link van ${f.name} is nog van een oudere versie. Hij verschijnt hier zodra ${f.name} weer meespeelt.`;
+    return div;
+  }
+  div.className = 'row link';
+  const url = document.createElement('input'), copy = document.createElement('button');
+  url.id = `link-${f.id}`;
+  url.readOnly = true;
+  url.value = `${address || location.origin}/#${f.key}`;
+  url.setAttribute('aria-label', `Link van ${f.name}`);
+  url.onfocus = () => url.select();
+  copy.type = 'button';
+  copy.textContent = 'Kopiëren';
+  copy.onclick = async () => {
+    url.select();
+    try { await navigator.clipboard.writeText(url.value); copy.textContent = 'Gekopieerd'; }
+    catch { copy.textContent = 'Druk op Ctrl+C'; } // zonder https mag de pagina niet zelf kopiëren
+    setTimeout(() => { copy.textContent = 'Kopiëren'; }, 2000);
+  };
+  div.append(url, copy);
+  return div;
 }
 
 function button(text: string, cls: string, action: () => Promise<void>) {
@@ -74,11 +99,15 @@ function row(f: Friend) {
   if (f.online) li.append(button('Uit spel zetten', 'quiet', () => call(`friends/${f.id}/kick`, {})));
   li.append(
     button('Nieuwe link', 'quiet', async () => {
-      if (confirm(`Nieuwe link maken voor ${f.name}? De oude werkt dan niet meer.`)) showLink(await call<NewLink>(`friends/${f.id}/link`, {}));
+      if (!confirm(`Nieuwe link maken voor ${f.name}? De oude werkt dan niet meer.`)) return;
+      const made = await call<NewLink>(`friends/${f.id}/link`, {});
+      await refresh();
+      selectLink(made);
     }),
     button('Intrekken', 'danger', async () => {
       if (confirm(`Link van ${f.name} intrekken? ${f.name} kan dan niet meer meedoen.`)) await call(`friends/${f.id}/revoke`, {});
     }),
+    linkRow(f),
   );
   return li;
 }
@@ -106,7 +135,7 @@ async function refresh() {
   }
 
   // Alleen opnieuw opbouwen als er iets is veranderd, zodat knoppen niet onder je muis verdwijnen.
-  const next = JSON.stringify([s.friends, s.log]);
+  const next = JSON.stringify([s.friends, s.log, s.address]);
   if (next === shown) return;
   shown = next;
   $('empty').hidden = s.friends.length > 0;
@@ -133,9 +162,10 @@ $('add').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $<HTMLInputElement>('name');
   void run(async () => {
-    showLink(await call<NewLink>('friends', { name: name.value }));
+    const made = await call<NewLink>('friends', { name: name.value });
     name.value = '';
     await refresh();
+    selectLink(made);
   });
 });
 $('round-start').addEventListener('click', () => run(async () => {
@@ -156,19 +186,10 @@ $('address-form').addEventListener('submit', (e) => {
   void run(async () => {
     address = (await call<{ address: string }>('address', { address: $<HTMLInputElement>('address').value })).address;
     $<HTMLInputElement>('address').value = address;
-    $('link').hidden = true; // daar staat het oude adres nog in
     await refresh();
   });
 });
 $('logout').addEventListener('click', () => run(async () => { await call('logout', {}); showLogin(); }));
-$('copy').addEventListener('click', async () => {
-  const url = $<HTMLInputElement>('link-url');
-  url.select();
-  try {
-    await navigator.clipboard.writeText(url.value);
-    $('copy').textContent = 'Gekopieerd';
-  } catch { $('copy').textContent = 'Druk op Ctrl+C'; } // zonder https mag de pagina niet zelf kopiëren
-});
 
 refresh().catch((e) => { showLogin(); if (e.status !== 401) showError(e.message); });
 setInterval(() => {

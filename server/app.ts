@@ -209,7 +209,7 @@ export async function startApp(o: AppOptions) {
         settings: store.settings,
         address: store.address,
         round: roundStatus(),
-        friends: store.friends.map((f) => ({ id: f.id, name: f.name, lastSeen: f.lastSeen, online: online.has(f.id) })),
+        friends: store.friends.map((f) => ({ id: f.id, name: f.name, lastSeen: f.lastSeen, online: online.has(f.id), key: f.key ?? null })),
         log: log.slice().reverse(),
       };
     }
