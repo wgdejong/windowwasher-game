@@ -21,6 +21,7 @@ export class Store {
   /** Kas, spullen en hoeden. */
   shop: Partial<ShopData> = {};
   private dir: string;
+  private shopTimer?: ReturnType<typeof setTimeout>;
 
   constructor(dir: string) {
     this.dir = dir;
@@ -32,10 +33,23 @@ export class Store {
     const address = join(dir, 'adres.json');
     if (existsSync(address)) this.address = JSON.parse(readFileSync(address, 'utf8')).address;
     const shop = join(dir, 'winkel.json');
-    if (existsSync(shop)) this.shop = JSON.parse(readFileSync(shop, 'utf8'));
+    // Een beschadigde kas mag het starten niet tegenhouden; het oude bestand blijft bewaard.
+    try { if (existsSync(shop)) this.shop = JSON.parse(readFileSync(shop, 'utf8')); } catch { renameSync(shop, shop + '.kapot'); console.error('winkel.json is beschadigd en opzijgezet als winkel.json.kapot'); }
   }
 
-  setShop(shop: ShopData) { this.shop = shop; this.write('winkel.json', shop); }
+  /** De kas verandert bij elk schoon raam; daarom hoogstens eens per seconde naar schijf. */
+  setShop(shop: ShopData) { this.shop = shop; this.shopTimer ??= setTimeout(() => this.flush(), 1000); }
+  /** Lukt het niet (bijvoorbeeld door een virusscanner), dan speelt het spel door en volgt later een nieuwe poging. */
+  flush() {
+    if (!this.shopTimer) return;
+    clearTimeout(this.shopTimer);
+    this.shopTimer = undefined;
+    try { this.write('winkel.json', this.shop); } catch (e) {
+      console.error('Kas opslaan lukt niet:', (e as Error).message);
+      this.shopTimer = setTimeout(() => this.flush(), 5000);
+      this.shopTimer.unref();
+    }
+  }
 
   private write(name: string, data: unknown) {
     const file = join(this.dir, name);

@@ -30,6 +30,8 @@ export class Police {
   cop: { state: MoveState; walker: Walker } | null = null;
   private flying: { by: number; w: number; u: number; v: number; at: number }[] = [];
   private release = new Map<number, number>();
+  /** Wie tijdens zijn straf de pagina ververst, op naam: hoeveel seconden hij nog moet zitten en tot wanneer we dat onthouden. */
+  private escaped = new Map<string, { left: number; until: number }>();
   private room: Room;
 
   constructor(room: Room) { this.room = room; }
@@ -101,7 +103,7 @@ export class Police {
     }
   }
 
-  private say(e: 'come' | 'arrest' | 'drive' | 'jail' | 'free', id: number) { this.room.broadcast({ t: 'police', e, id }); }
+  private say(e: 'come' | 'arrest' | 'drive' | 'free', id: number) { this.room.broadcast({ t: 'police', e, id }); }
   private phase(car: Car, phase: Car['phase']) { car.phase = phase; car.since = this.room.time; }
 
   /** Zet de auto op zijn plek; draaien gaat vloeiend, zodat keren een slipbocht wordt. */
@@ -182,10 +184,7 @@ export class Police {
       if (car.d > 0) return;
       this.car = null;
       if (!target || target.state.held !== HELD.car) return;
-      const at = turn(STATION.k, STATION.cell - 1.5 + target.slot * 0.6, -11.15);
-      Object.assign(target.state, { ...at, y: 0, yaw: JAIL.yaw, held: HELD.cell });
-      this.release.set(target.id, room.time + SENTENCE);
-      this.say('jail', target.id);
+      this.lock(target, SENTENCE);
     }
   }
 
@@ -210,6 +209,23 @@ export class Police {
     p.stone = false;
     this.phase(car, 'lead');
     this.say('arrest', p.id);
+  }
+
+  gone(p: Player) {
+    const at = this.release.get(p.id);
+    if (!p.state.held) return;
+    this.escaped.set(p.name, { left: at === undefined ? SENTENCE : Math.max(1, at - this.room.time), until: this.room.time + 120 });
+  }
+  back(p: Player) {
+    const e = this.escaped.get(p.name);
+    this.escaped.delete(p.name);
+    if (e && this.room.time < e.until) this.lock(p, e.left);
+  }
+  private lock(p: Player, left: number) {
+    const at = turn(STATION.k, STATION.cell - 1.5 + p.slot * 0.6, -11.15);
+    Object.assign(p.state, { ...at, y: 0, yaw: JAIL.yaw, held: HELD.cell });
+    this.release.set(p.id, this.room.time + left);
+    this.room.broadcast({ t: 'police', e: 'jail', id: p.id, left });
   }
 
   private free(p: Player) {

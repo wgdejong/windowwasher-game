@@ -9,7 +9,7 @@ import type { EventKind, PlayerInfo, ServerMsg } from '../../shared/protocol.ts'
 import { buildings, colliders, fountain, houses, inFront, paneAt, panes, props, relative, STATION, taps, unturn, van, waterAt, type Pane } from '../../shared/street.ts';
 import { BUCKET_CELLS, SPONGE_WATER, TOOL_SPEED, type Segment, type Tool } from '../../shared/wash.ts';
 import { Critters } from './critters.ts';
-import { Figure } from './figure.ts';
+import { Figure, lookOf } from './figure.ts';
 import {
   addChat, blink, chatOpen, foam, showEarned, showEvent, showJail, Label, notice, resultOpen, setupChat, showPlayers, showPrompt, showResult, showRound, showWater, showMarker, toast,
 } from './hud.ts';
@@ -89,7 +89,7 @@ export function startGame(key: string, color: number) {
   let paneSince = 0;
 
   const addPlayer = (info: PlayerInfo) => {
-    const p: Other = { info, figure: new Figure(info.color, info.id, info.bot), label: new Label(info.name), tools: new Tools(scene), samples: [] };
+    const p: Other = { info, figure: new Figure(info.color, lookOf(info.name), info.bot), label: new Label(info.name), tools: new Tools(scene), samples: [] };
     p.figure.root.visible = info.id === me;
     p.figure.setHat(info.hat ?? 0);
     scene.add(p.figure.root);
@@ -99,6 +99,7 @@ export function startGame(key: string, color: number) {
     const p = players.get(id);
     if (!p) return;
     scene.remove(p.figure.root);
+    p.figure.dispose();
     p.label.remove();
     p.tools.dispose(scene);
     players.delete(id);
@@ -187,7 +188,7 @@ export function startGame(key: string, color: number) {
       }
     } else if (m.t === 'ladders') {
       // Omgewaaid: hij stond tegen een gevel en ligt nu op straat, zonder dat iemand hem pakte.
-      m.l.forEach((l, i) => { if (l.pane < 0 && !l.by && (ladders[i]?.pane ?? -1) >= 0) sound.clonk(new THREE.Vector3(l.x, 0.3, l.z), true); });
+      m.l.forEach((l, i) => { if (event?.kind === 'storm' && l.pane < 0 && !l.by && (ladders[i]?.pane ?? -1) >= 0) sound.clonk(new THREE.Vector3(l.x, 0.3, l.z), true); });
       ladders = m.l;
       ladderViews.load(ladders);
     } else if (m.t === 'nowipe') {
@@ -252,7 +253,7 @@ export function startGame(key: string, color: number) {
       if (m.e === 'come') toast(mine ? 'Rinkeldekinkel! De politie komt eraan…' : `${name} heeft een ruit ingegooid. De politie is onderweg!`, 4000);
       if (m.e === 'arrest') toast(mine ? 'Je bent erbij! Mee naar het bureau.' : `${name} is opgepakt!`);
       if (m.e === 'drive') { if (mine) sound.door(); else toast(`Daar gaat ${name}…`); }
-      if (m.e === 'jail' && mine) { cellUntil = now() + SENTENCE; yaw = angleDelta(0, JAIL.yaw + Math.PI); pitch = 0.16; blink(); sound.cell(); }
+      if (m.e === 'jail' && mine) { cellUntil = now() + (m.left ?? SENTENCE); yaw = angleDelta(0, JAIL.yaw + Math.PI); pitch = 0.16; blink(); sound.cell(); }
       if (m.e === 'free') {
         if (mine) { yaw = JAIL.yaw; pitch = 0.22; blink(); }
         toast(mine ? 'Je bent vrij. Voortaan alleen zemen!' : `${name} is weer vrij.`);
@@ -321,7 +322,7 @@ export function startGame(key: string, color: number) {
   let yaw = 0, pitch = 0.22;
   addEventListener('keydown', (e) => {
     if (chatOpen() || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.code === 'KeyF' && !e.repeat) send({ t: 'push' });
+    if (e.code === 'KeyF' && !e.repeat && !shop.open) send({ t: 'push' });
     if (e.code === 'KeyE' && !e.repeat) use();
     if (e.code === 'KeyR' && !e.repeat) grabLadder();
     if (e.code === 'KeyG' && !e.repeat) useStone();
@@ -329,7 +330,7 @@ export function startGame(key: string, color: number) {
     if (e.code === 'KeyB' && !e.repeat) toggleShop();
     if (e.code === 'KeyM' && !e.repeat) toast(sound.toggle() ? 'Geluid uit' : 'Geluid aan', 1200);
     const emote = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-    if (emote && !e.repeat && !pane && EMOTES[Number(emote[1]) - 1]) send({ t: 'emote', e: Number(emote[1]) - 1 });
+    if (emote && !e.repeat && !pane && !shop.open && EMOTES[Number(emote[1]) - 1]) send({ t: 'emote', e: Number(emote[1]) - 1 });
     if (e.code === 'Escape') { leavePane(); shop.close(); aiming = false; }
     // Boven op de ladder meteen loslaten, ook als je aan het zemen bent.
     if (e.code === 'Space' && pane && state.ladder >= 0) leavePane();

@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { Store } from '../server/store.ts';
 import { HATS, PAY, UPGRADES } from '../shared/gear.ts';
 import { CLIMB_TOP, climbSpot } from '../shared/ladder.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
@@ -317,4 +321,56 @@ test('prijzen: hoogstens vijf, verdeeld over de spelers, en geen prijs bij gelij
   assert.equal(list.filter((a) => a.name === 'A').length, 2);
   assert.deepEqual(awards([row('A', { falls: 3 }), row('B', { falls: 3 })]), []);
   assert.deepEqual(awards([]), []);
+});
+
+// ---------- Randgevallen ----------
+
+test('is het laatste raam van de ronde ook dat van de spoedklus, dan telt die nog mee', () => {
+  const { room, p, msgs } = setup(1, true);
+  room.beginRound();
+  assert.ok(room.events.start('spoed'));
+  const { house } = room.events.now!;
+  for (const w of [...panes].sort((a, b) => Number(a.house === house) - Number(b.house === house))) if (room.round.cells[w.index] && workLeft(room.round.cells[w.index]!)) cleanNow(room, p, w);
+  assert.equal(room.round.playing, false);
+  assert.ok(room.round.result!.won);
+  assert.ok(msgs.some((m) => m.t === 'event' && m.e === 'won'));
+  assert.ok(room.round.result!.money >= PAY.won + PAY.rush);
+});
+
+test('de pagina verversen helpt niet om uit de cel te komen', () => {
+  const { room, players } = setup(2);
+  const [a, b] = players as [Player, Player];
+  a.stone = true;
+  const w = panes.find((q) => q.k === 1 && q.ground)!;
+  Object.assign(a.state, inFront(w, 0, 5), { yaw: w.yaw });
+  room.police.stone(a, w.yaw, 0.17);
+  assert.ok(run(room, 60, () => a.state.held === HELD.cell));
+  run(room, 4);
+  room.leave(a);
+  run(room, 2);
+  const got: ServerMsg[] = [], again = room.join(a.name, 0, (m) => got.push(structuredClone(m)));
+  assert.equal(again.state.held, HELD.cell);
+  const jail = got.find((m) => m.t === 'police' && m.e === 'jail');
+  assert.ok(jail && 'left' in jail && jail.left > 5 && jail.left < 7);
+  assert.ok(run(room, 8, () => again.state.held === HELD.free));
+  assert.equal(b.state.held, HELD.free);
+  room.leave(again);
+  assert.equal(room.join(a.name, 0, () => {}).state.held, HELD.free);
+});
+
+test('de kas overleeft een mislukte opslag en een beschadigd bestand', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ww-')), file = join(dir, 'winkel.json'), error = console.error;
+  console.error = () => {};
+  try {
+    const store = new Store(dir), data = { money: 70, levels: { trekker: 1, emmer: 0, schoenen: 0, ladder: 0 }, hats: [] };
+    mkdirSync(join(file, 'bezet'), { recursive: true }); // hier kan dus niet geschreven worden
+    store.setShop(data);
+    store.flush();
+    rmSync(file, { recursive: true });
+    store.flush();
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), data);
+    writeFileSync(file, '{ kapot');
+    assert.deepEqual(new Store(dir).shop, {});
+    assert.ok(existsSync(file + '.kapot'));
+  } finally { console.error = error; rmSync(dir, { recursive: true, force: true }); }
 });

@@ -95,12 +95,15 @@ export class Room {
     send(this.shop.msg());
     send({ t: 'hats', owned: this.shop.owned(name) });
     send(this.events.msg());
+    if (this.mishaps.bird) send({ t: 'bird', ...this.mishaps.bird });
+    this.police.back(p);
     return p;
   }
 
   leave(p: Player) {
     if (!this.players.delete(p.id)) return;
     this.dropLadder(p);
+    this.police.gone(p);
     this.broadcast({ t: 'leave', id: p.id, name: p.name });
     if (p.bot || this.humans) return;
     this.endRound();
@@ -189,8 +192,8 @@ export class Room {
   endRound() {
     if (!this.round.playing) return false;
     if (this.round.left === 0) this.earn(PAY.won);
+    this.events.finish();
     this.round.end(this.time);
-    this.events.stop();
     for (const p of this.players.values()) p.wash = -1;
     this.broadcast(this.roundMsg('end'));
     this.onEvent(`Ronde klaar: ${this.round.result!.percent}% schoon`);

@@ -109,6 +109,17 @@ export async function startApp(o: AppOptions) {
     if (!o.quiet) console.log(`${new Date().toLocaleTimeString('nl-NL')}  ${text}`);
   };
   room.onEvent = note;
+  /** Eén onverwachte fout mag niet het hele spel voor iedereen stoppen. Elke fout komt één keer in het logboek. */
+  const seen = new Set<string>();
+  const guard = (f: () => void) => {
+    try { f(); } catch (e) {
+      const text = String((e as Error).stack ?? e);
+      if (seen.has(text) || seen.size > 100) return;
+      seen.add(text);
+      console.error(e);
+      note(`Fout in het spel: ${(e as Error).message}`);
+    }
+  };
   const ipOf = (req: IncomingMessage) => {
     const fwd = o.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim() : '';
     return fwd || req.socket.remoteAddress || '?';
@@ -339,7 +350,7 @@ export async function startApp(o: AppOptions) {
       try { msg = JSON.parse(String(raw)); } catch { /* hieronder afgehandeld */ }
       if (!msg || typeof msg !== 'object') { ws.close(CLOSE.abuse, 'Ongeldig bericht.'); return; }
       const ok = msg;
-      later(() => { if (ws.readyState === ws.OPEN) handle(ok); });
+      later(() => { if (ws.readyState === ws.OPEN) guard(() => handle(ok)); });
     });
 
     function handle(msg: ClientMsg) {
@@ -399,7 +410,7 @@ export async function startApp(o: AppOptions) {
   const loop = setInterval(() => {
     const now = performance.now();
     if (now - next > 500) next = now; // pc heeft geslapen: niet inhalen
-    while (next <= now) { room.tick(); next += 1000 / TICK_RATE; }
+    while (next <= now) { guard(() => room.tick()); next += 1000 / TICK_RATE; }
   }, 8);
   const heartbeat = setInterval(() => {
     for (const ws of wss.clients) {
@@ -420,6 +431,7 @@ export async function startApp(o: AppOptions) {
       const closed = new Promise((ok) => server.close(ok));
       server.closeAllConnections();
       await closed;
+      store.flush();
     },
   };
 }

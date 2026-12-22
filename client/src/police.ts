@@ -4,7 +4,7 @@ import { angleDelta } from '../../shared/movement.ts';
 import type { Spot } from '../../shared/protocol.ts';
 import { JAIL, type Flight } from '../../shared/stone.ts';
 import { panes, STATION, turn } from '../../shared/street.ts';
-import { Figure } from './figure.ts';
+import { Figure, lookOf } from './figure.ts';
 import type { Sound } from './sound.ts';
 import { buildStationSigns, textPlane } from './station.ts';
 import { paneToWorld, type Sparks } from './washing.ts';
@@ -138,7 +138,7 @@ export class PoliceView {
   private group: THREE.Group;
   private lamps: THREE.MeshStandardMaterial[];
   private glow = new THREE.PointLight('#3f82ff', 0, 16, 1.6);
-  private cop = new Figure(0, 1, false, true);
+  private cop = new Figure(0, lookOf('Agent'), false, true);
   private samples: Sample[] = [];
   private glass = new Map<number, THREE.Mesh>();
   private flying: { f: Flight; since: number; mesh: THREE.Mesh; by: number; sponge: boolean }[] = [];

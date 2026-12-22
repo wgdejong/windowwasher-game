@@ -76,6 +76,14 @@ export class Events {
     this.room.broadcast(m);
   }
 
+  /** De ronde is klaar; was het laatste raam van de spoedklus, dan telt die nog mee. */
+  finish() {
+    if (this.now?.kind !== 'spoed') { this.stop(); return; }
+    const won = !this.dirtyIn(this.now.house);
+    if (won) this.room.earn(PAY.rush);
+    this.stop(won ? 'won' : 'end');
+  }
+
   tick() {
     const { room } = this, { round, time } = room;
     if (!round.playing || !room.settings.mishaps) { this.stop(); return; }

@@ -76,7 +76,9 @@ export type ServerMsg =
   | { t: 'resident'; w: number; e: ResidentAct; n: number }
   /** Alle kapotte ruiten, met de plek van het gat. */
   | { t: 'broken'; l: [w: number, u: number, v: number][] }
-  | { t: 'police'; e: 'come' | 'arrest' | 'drive' | 'jail' | 'free'; id: number }
+  | { t: 'police'; e: 'come' | 'arrest' | 'drive' | 'free'; id: number }
+  /** `left` is het aantal seconden straf. */
+  | { t: 'police'; e: 'jail'; id: number; left: number }
   /** Een vogel landt boven een schoon raam; op tijd `at` is het raak, tenzij iemand hem wegjaagt. */
   | { t: 'bird'; w: number; u: number; at: number }
   | { t: 'poop'; w: number; u: number }
