@@ -178,12 +178,16 @@ test('a storm blows over loose ladders, pushes you aside and fills your bucket',
   Object.assign(p.state, { x: 0, z: 0 });
   p.water = 0.2;
   assert.ok(room.events.start('storm'));
+  const began = room.time;
   assert.ok(run(room, 40, () => room.ladders[0]!.pane < 0));
   assert.ok(msgs.some((m) => m.t === 'event' && m.e === 'begin' && m.kind === 'storm'));
   assert.ok(p.water > 0.2);
   run(room, 1);
   assert.ok(Math.hypot(p.state.x, p.state.z) > 0.3);
-  assert.ok(run(room, 50, () => msgs.some((m) => m.t === 'event' && m.e === 'end')));
+  assert.ok(run(room, 100, () => msgs.some((m) => m.t === 'event' && m.e === 'end')));
+  assert.ok(room.time - began >= 89);
+  room.round.endsAt = room.time + 50;
+  assert.ok(!room.events.start('storm'), 'no storm right before the end');
 });
 
 test('in the heat suds dry up and client and server keep the same state', () => {

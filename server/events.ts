@@ -6,7 +6,7 @@ import { houses, inFront, panes } from '../shared/street.ts';
 import { dryOut, workLeft } from '../shared/wash.ts';
 import type { Room } from './room.ts';
 
-const LASTS: Record<EventKind, number> = { storm: 45, heat: 50, birds: 50, rush: 120 };
+const LASTS: Record<EventKind, number> = { storm: 90, heat: 50, birds: 50, rush: 120 };
 /** How long a soaped window may be left in the heat. */
 const DRY = 7;
 const GUST_EVERY = 3.5;
@@ -45,7 +45,9 @@ export class Events {
   /** Which surprises make sense right now. */
   private options(): { kind: EventKind; house: number }[] {
     const { round, time } = this.room, left = round.endsAt - time, list: { kind: EventKind; house: number }[] = [];
-    if (left > 30) list.push({ kind: 'storm', house: -1 }, { kind: 'heat', house: -1 });
+    // Not right before the end, or the storm would be over almost at once.
+    if (left > 60) list.push({ kind: 'storm', house: -1 });
+    if (left > 30) list.push({ kind: 'heat', house: -1 });
     if (left > 40 && round.cells.some((c) => c && workLeft(c) === 0)) list.push({ kind: 'birds', house: -1 });
     if (left > LASTS.rush) {
       const jobs = houses.filter((h) => this.dirtyIn(h.id) >= 2);
