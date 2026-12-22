@@ -1,15 +1,15 @@
-// Vuil en sop op de ramen, plus de spons en trekker die eroverheen bewegen.
+// Dirt and suds on the windows, plus the sponge and squeegee moving across them.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { inFront, panes, type Pane } from '../../shared/street.ts';
 import { splat, splatCells } from '../../shared/mishap.ts';
 import { applyStroke, decode, dryOut, soak, workLeft, type Segment, type Tool } from '../../shared/wash.ts';
 
-const SCALE = 8; // beeldpunten per vakje
+const SCALE = 8; // pixels per cell
 const GLASS_OFFSET = 0.145;
 const noise = Float32Array.from({ length: 4096 }, () => Math.random());
 
-/** Vloeiende vlekken van ongeveer `size` beeldpunten groot, tussen 0 en 1. */
+/** Smooth blotches about `size` pixels wide, between 0 and 1. */
 function blotch(x: number, y: number, size: number, seed: number) {
   const fx = x / size, fy = y / size, x0 = Math.floor(fx), y0 = Math.floor(fy), ease = (t: number) => t * t * (3 - 2 * t);
   const at = (i: number, j: number) => noise[((y0 + j) * 61 + (x0 + i) * 7 + seed * 131) & 4095]!;
@@ -17,7 +17,7 @@ function blotch(x: number, y: number, size: number, seed: number) {
   return (at(0, 0) * (1 - tx) + at(1, 0) * tx) * (1 - ty) + (at(0, 1) * (1 - tx) + at(1, 1) * tx) * ty;
 }
 
-/** Schuimbelletjes: 0 in het midden van een belletje, naar 1 op de rand. */
+/** Foam bubbles: 0 in the middle of a bubble, rising to 1 at its edge. */
 function foam(x: number, y: number, size: number, seed: number) {
   const fx = x / size, fy = y / size, x0 = Math.floor(fx), y0 = Math.floor(fy);
   let best = 2;
@@ -28,7 +28,7 @@ function foam(x: number, y: number, size: number, seed: number) {
   return Math.min(1, Math.sqrt(best));
 }
 
-/** Plek op een raam (meters vanaf linksonder, zoals je ervoor staat) naar de 3D-wereld. */
+/** Spot on a window (metres from the bottom left, as seen from the front) to the 3D world. */
 export function paneToWorld(p: Pane, u: number, v: number, out = new THREE.Vector3(), lift = 0) {
   const { x, z } = inFront(p, u - p.w / 2, GLASS_OFFSET + lift);
   return out.set(x, p.y - p.h / 2 + v, z);
@@ -40,17 +40,17 @@ class PaneView {
   private texture: THREE.DataTexture;
   private mesh: THREE.Mesh;
   private shown: Uint8Array;
-  /** 1 waar het vuil van een vogel komt; alleen voor de kleur. */
+  /** 1 where the dirt came from a bird; only affects the colour. */
   private poop: Uint8Array;
   private cols: number;
   private rows: number;
-  /** Vast vlekkenpatroon van dit raam. */
+  /** Fixed blotch pattern of this window. */
   private grain: Float32Array;
   private bubbles: Float32Array;
   pane: Pane;
-  /** Stand volgens de server. */
+  /** State according to the server. */
   cells: Uint8Array;
-  /** Eigen vegen waar de server nog niet op heeft geantwoord; alvast getoond. */
+  /** Your own strokes that the server has not answered yet; already shown. */
   pending: Stroke[] = [];
   dirty = true;
 
@@ -86,7 +86,7 @@ class PaneView {
     return added;
   }
 
-  /** Werkt het plaatje bij: de serverstand met je eigen vegen er alvast overheen. */
+  /** Updates the picture: the server state with your own strokes already on top. */
   redraw() {
     this.dirty = false;
     this.shown.set(this.cells);
@@ -106,11 +106,11 @@ class PaneView {
         add(y0 * cw + x1, tx * (1 - ty));
         add(y1 * cw + x0, (1 - tx) * ty);
         add(y1 * cw + x1, tx * ty);
-        // Grove vlekken plus fijne korrel, zodat vuil en sop geen strakke blokjes worden.
+        // Coarse blotches plus fine grain, so dirt and suds do not become neat little blocks.
         const n = this.grain[y * this.cols + x]!;
         const jitter = (n - 0.5) * 0.35;
         const a = dirt > 0 ? smooth(dirt + jitter) : 0, s = soap > 0 ? smooth(soap + jitter) : 0, t = smooth(thick);
-        // Vogelpoep: dekkend wit met groenige kern.
+        // Bird droppings: opaque white with a greenish core.
         const w = dirt > 0 ? smooth(bird / dirt) : 0, core = w * Math.max(0, n - 0.5) * 1.6;
         const dirtA = (Math.min(1, 0.62 + n * 0.5 + t * 0.2) * (1 - w) + 0.97 * w) * a, shade = 1 - t * 0.35, ring = this.bubbles[y * this.cols + x]!, bubble = 255 - ring * ring * 120;
         data[o] = ((98 + n * 44) * shade * (1 - w) + (244 - core * 170) * w) * (1 - s) + bubble * s;
@@ -148,14 +148,14 @@ export class Washing {
 
   needsWork(w: number) { const v = this.views[w]; return !!v && workLeft(v.cells) > 0; }
 
-  /** Eigen veeg: meteen tonen en het volgnummer teruggeven. */
+  /** Your own stroke: show it at once and return its sequence number. */
   predict(w: number, tool: Tool, seg: Segment, max: number, wide: number) {
     const v = this.views[w];
     this.n++;
     if (v) { v.pending.push({ n: this.n, tool, seg, max, wide }); v.dirty = true; }
     return this.n;
   }
-  /** Een veeg die de server heeft verwerkt; `mine` is het volgnummer als hij van jezelf was. */
+  /** A stroke the server has processed; `mine` is the sequence number if it was yours. */
   confirm(w: number, tool: Tool, seg: Segment, max: number, wide: number, mine: number | null) {
     const v = this.views[w];
     if (!v) return;
@@ -177,20 +177,20 @@ export class Washing {
     v.cells.fill(0);
     v.dirty = true;
   }
-  /** Een vogel heeft dit raam geraakt: er komt werk bij. */
+  /** A bird hit this window: more work to do. */
   poop(w: number, u: number) {
     const added = this.views[w]?.splat(u) ?? 0;
     this.left += added;
     this.work += added;
   }
-  /** Een gegooide spons maakt een plek nat. */
+  /** A thrown sponge wets a spot. */
   soak(w: number, u: number, v: number) {
     const view = this.views[w];
     if (!view) return;
     this.left -= soak(view.cells, view.pane, u, v);
     view.dirty = true;
   }
-  /** Het sop is opgedroogd in de zon. */
+  /** The suds have dried in the sun. */
   dry(w: number) {
     const view = this.views[w];
     if (!view) return;
@@ -200,7 +200,7 @@ export class Washing {
   draw() { for (const v of this.views) if (v?.dirty) v.redraw(); }
 }
 
-/** Spons en trekker van één speler, zichtbaar zolang die aan een raam werkt. */
+/** One player's sponge and squeegee, visible while they are working on a window. */
 export class Tools {
   private root = new THREE.Group();
   private sponge = new THREE.Group();
@@ -230,7 +230,7 @@ export class Tools {
   show(p: Pane, tool: Tool, u: number, v: number, until: number, size: number) {
     this.root.scale.set(size, size, 1);
     const du = u - this.u, dv = v - this.v;
-    // De trekker draait mee, zodat het rubber dwars op de beweging staat.
+    // The squeegee turns along, so the rubber stays at right angles to the movement.
     if (Math.hypot(du, dv) > 0.02) {
       let a = Math.atan2(dv, du) - Math.PI / 2;
       while (a > Math.PI / 2) a -= Math.PI;
@@ -253,7 +253,7 @@ export class Tools {
 
 const MAX_SPARKS = 200;
 
-/** Druppels en glinsteringen. */
+/** Drops and sparkles. */
 export class Sparks {
   private mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.045, 2), new THREE.MeshBasicMaterial(), MAX_SPARKS);
   private parts = Array.from({ length: MAX_SPARKS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, gravity: 0 }));

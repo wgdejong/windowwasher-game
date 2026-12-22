@@ -7,26 +7,26 @@ import { Room } from '../server/room.ts';
 
 const go = (mx: number, mz: number, run = false, jump = false) => ({ mx, mz, run, jump });
 
-test('je loopt niet door een gevel heen', () => {
+test('you cannot walk through a wall', () => {
   const s = newState(-15.5, 6.5);
   for (let i = 0; i < 90; i++) step(s, go(0, 1, true));
   assert.ok(Math.abs(s.z - (FACADE_Z - RADIUS)) < 0.001, `z = ${s.z}`);
 });
 
-test('een heg houdt je tegen, maar je kunt eroverheen springen', () => {
+test('a hedge stops you, but you can jump over it', () => {
   const walk = newState(-13.5, 7.5), jump = newState(-13.5, 7.5);
   for (let i = 0; i < 60; i++) { step(walk, go(1, 0, true)); step(jump, go(1, 0, true, true)); }
-  assert.ok(walk.x < -12.5, `lopen: ${walk.x}`);
-  assert.ok(jump.x > -11.5, `springen: ${jump.x}`);
+  assert.ok(walk.x < -12.5, `walking: ${walk.x}`);
+  assert.ok(jump.x > -11.5, `jumping: ${jump.x}`);
 });
 
-test('schuin lopen of te grote invoer gaat niet sneller', () => {
+test('walking diagonally or oversized input is not faster', () => {
   const s = newState(-20, 0);
   for (let i = 0; i < TICK_RATE; i++) step(s, go(50, 0, true));
-  assert.ok(Math.abs(s.x + 20 - 6.2) < 0.01, `afstand: ${s.x + 20}`);
+  assert.ok(Math.abs(s.x + 20 - 6.2) < 0.01, `distance: ${s.x + 20}`);
 });
 
-test('willekeurig rondlopen en geduwd worden eindigt nooit in een muur of buiten de wereld', () => {
+test('walking around at random and being pushed never ends inside a wall or outside the world', () => {
   let seed = 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let run = 0; run < 40; run++) {
@@ -38,7 +38,7 @@ test('willekeurig rondlopen en geduwd worden eindigt nooit in een muur of buiten
       step(s, input);
       assert.ok(Math.abs(s.x - CENTER.x) <= EDGE && Math.abs(s.z - CENTER.z) <= EDGE && s.y >= 0);
       const inside = colliders.find((b) => s.y < b.h - 0.06 && s.x > b.minX + 0.01 && s.x < b.maxX - 0.01 && s.z > b.minZ + 0.01 && s.z < b.maxZ - 0.01);
-      assert.equal(inside, undefined, `in obstakel bij ${s.x}, ${s.y}, ${s.z}`);
+      assert.equal(inside, undefined, `inside an obstacle at ${s.x}, ${s.y}, ${s.z}`);
     }
   }
 });
@@ -50,7 +50,7 @@ function roomWith(n: number) {
   return { room, msgs, players };
 }
 
-test('duwen gooit iemand vóór je om, niet iemand achter je, en niet twee keer achter elkaar', () => {
+test('pushing knocks over someone in front of you, not behind you, and not twice in a row', () => {
   const { room, msgs, players: [a, b, c] } = roomWith(3);
   Object.assign(a!.state, { x: -20, z: 0, yaw: Math.PI / 2 });
   Object.assign(b!.state, { x: -19, z: 0 });
@@ -60,12 +60,12 @@ test('duwen gooit iemand vóór je om, niet iemand achter je, en niet twee keer 
   const pushes = msgs.filter((m) => m.t === 'push');
   assert.deepEqual(pushes, [{ t: 'push', by: a!.id, hit: [b!.id] }]);
   for (let i = 0; i < 60; i++) room.tick();
-  assert.ok(b!.state.x > -18, `weggeduwd tot ${b!.state.x}`);
+  assert.ok(b!.state.x > -18, `pushed away to ${b!.state.x}`);
   assert.equal(b!.state.stun, 0);
   assert.equal(c!.state.x, -21);
 });
 
-test('extra berichten sturen maakt je niet sneller', () => {
+test('sending extra messages does not make you faster', () => {
   const { room, players: [p] } = roomWith(1);
   Object.assign(p!.state, { x: -20, z: 0 });
   let seq = 0;
@@ -74,5 +74,5 @@ test('extra berichten sturen maakt je niet sneller', () => {
     room.tick();
   }
   const normal = 6.2 * 3;
-  assert.ok(p!.state.x + 20 < normal * 1.08 + 6.2 * DT * 4, `afstand ${p!.state.x + 20}`);
+  assert.ok(p!.state.x + 20 < normal * 1.08 + 6.2 * DT * 4, `distance ${p!.state.x + 20}`);
 });

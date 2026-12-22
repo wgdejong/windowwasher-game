@@ -1,30 +1,30 @@
-// Ladders: ze liggen op de grond, worden gedragen, of staan onder een bovenraam.
+// Ladders: they lie on the ground, are carried, or stand below an upstairs window.
 import { inFront, panes, relative, type Pane } from './street.ts';
 
 export interface Ladder {
-  /** Speler die hem draagt, of 0. */
+  /** Player carrying it, or 0. */
   by: number;
-  /** Bovenraam waar hij onder staat, of -1. */
+  /** Upstairs window it stands below, or -1. */
   pane: number;
   x: number; z: number; yaw: number;
 }
 
 export const LADDER_LENGTH = 3.6;
-/** Afstand van de voet tot de gevel, en hoogte waarop de ladder de gevel raakt. */
+/** Distance from the foot to the wall, and the height at which the ladder touches the wall. */
 export const LADDER_FOOT = 1.1, LADDER_LEAN = 3.45;
-/** Hoogste stand van je voeten; je staat dan met je gezicht voor het raam. */
+/** Highest position of your feet; your face is then in front of the window. */
 export const CLIMB_TOP = 2.6;
 export const CLIMB_SPEED = 2.4;
 
-/** Minder ladders dan spelers, dus er moet overlegd worden. `extra` zijn er bijgekocht. */
+/** Fewer ladders than players, so you have to work together. `extra` are the ones bought. */
 export const ladderCount = (players: number, extra = 0) => Math.ceil(players / 2) + extra;
 
 export const ladderFoot = (p: Pane) => ({ ...inFront(p, 0, LADDER_FOOT), yaw: p.yaw });
 
-/** Waar je op de ladder staat bij een bepaalde hoogte. */
+/** Where you are on the ladder at a given height. */
 export const climbSpot = (p: Pane, y: number) => inFront(p, 0, LADDER_FOOT + 0.3 - (LADDER_FOOT - 0.15) * (y / LADDER_LEAN));
 
-/** Het bovenraam waar je een ladder onder kunt zetten. */
+/** The upstairs window you can place a ladder below. */
 export function upperPaneAt(x: number, y: number, z: number, slack = 0): Pane | undefined {
   if (y > 0.5) return undefined;
   return panes.find((p) => {
@@ -34,7 +34,7 @@ export function upperPaneAt(x: number, y: number, z: number, slack = 0): Pane | 
   });
 }
 
-/** De dichtstbijzijnde ladder die niemand draagt, als je erbij kunt. */
+/** The nearest ladder nobody is carrying, if you can reach it. */
 export function ladderNear(ladders: Ladder[], x: number, y: number, z: number, slack = 0): Ladder | undefined {
   if (y > 0.5) return undefined;
   let best: Ladder | undefined, min = Infinity;

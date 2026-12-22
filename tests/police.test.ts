@@ -16,7 +16,7 @@ const run = (room: Room, seconds: number, stop: () => boolean = () => false) => 
   for (let i = 0; i < seconds * 30; i++) { if (stop()) return true; room.tick(); }
   return stop();
 };
-/** Kijkhoek waarmee je dit raam raakt vanaf een plek ervoor. */
+/** Viewing angle that hits this window from a spot in front of it. */
 function aim(w: Pane) {
   const { x, z } = inFront(w, 0, 4), { yaw } = w;
   for (let pitch = -0.6; pitch < 0.6; pitch += 0.02) if (throwStone(x, 0, z, yaw, pitch).w === w.index) return { x, z, yaw, pitch };
@@ -30,8 +30,8 @@ function smash(room: Room, p: Player, w: Pane) {
 }
 const events = (msgs: ServerMsg[]) => msgs.flatMap((m) => (m.t === 'police' ? [m.e] : []));
 
-test('elk raam is te raken en bij elk hoopje stenen kun je komen', () => {
-  for (const w of panes) assert.ok(aim(w), `raam ${w.index}`);
+test('every window can be hit and every pile of stones can be reached', () => {
+  for (const w of panes) assert.ok(aim(w), `window ${w.index}`);
   for (const s of stonePiles) {
     assert.ok(Math.abs(s.x - CENTER.x) < EDGE && Math.abs(s.z - CENTER.z) < EDGE);
     assert.ok(!colliders.some((b) => s.x > b.minX - 0.35 && s.x < b.maxX + 0.35 && s.z > b.minZ - 0.35 && s.z < b.maxZ + 0.35));
@@ -39,7 +39,7 @@ test('elk raam is te raken en bij elk hoopje stenen kun je komen', () => {
   assert.equal(throwStone(0, 0, 0, Math.PI / 2, 0.22).hit, 'ground');
 });
 
-test('je pakt alleen een steen bij een hoopje en gooit hem één keer', () => {
+test('you can only pick up a stone at a pile, and throw it once', () => {
   const { room, msgs, p } = setup();
   assert.ok(!stoneNear(p.state.x, p.state.z, 0.5));
   room.police.stone(p, 0, 0);
@@ -52,10 +52,10 @@ test('je pakt alleen een steen bij een hoopje en gooit hem één keer', () => {
   room.police.stone(p, 0, 1.2);
   assert.equal(msgs.filter((m) => m.t === 'throw').length, 1);
   run(room, 5);
-  assert.deepEqual(events(msgs), [], 'mis is geen misdaad');
+  assert.deepEqual(events(msgs), [], 'missing is not a crime');
 });
 
-test('ruit kapot: politie komt, pakt je op, tien seconden cel en weer vrij; de ruit wordt gemaakt', () => {
+test('pane broken: the police come, arrest you, ten seconds in the cell and free again; the pane is repaired', () => {
   const { room, msgs, p } = setup();
   const w = panes[7]!;
   smash(room, p, w);
@@ -65,7 +65,7 @@ test('ruit kapot: politie komt, pakt je op, tien seconden cel en weer vrij; de r
   assert.ok(run(room, 12, () => p.state.held === HELD.car));
   assert.ok(run(room, 20, () => p.state.held === HELD.cell));
   const t0 = room.time;
-  // Uitbreken lukt niet.
+  // Breaking out does not work.
   let seq = 0;
   assert.ok(run(room, 12, () => {
     if (p.state.held !== HELD.cell) return true;
@@ -84,7 +84,7 @@ test('ruit kapot: politie komt, pakt je op, tien seconden cel en weer vrij; de r
   assert.equal(room.police.car, null);
 });
 
-test('je kunt je nergens verstoppen: op een ladder, op een auto, in elke tuin', () => {
+test('there is nowhere to hide: on a ladder, on a car, in any garden', () => {
   const upper = panes.filter((w) => !w.ground);
   const spots: Partial<Player['state']>[] = [
     ...panes.filter((w) => w.ground).map((w) => inFront(w, 0, 0.9)), ...taps.map((t) => inFront(t, 0, 0.8)),
@@ -96,11 +96,11 @@ test('je kunt je nergens verstoppen: op een ladder, op een auto, in elke tuin', 
     smash(room, p, panes[0]!);
     assert.ok(run(room, 48, () => { if (!p.state.held) Object.assign(p.state, spot); return p.state.held === HELD.led; }), JSON.stringify(spot));
     assert.equal(p.state.ladder, -1);
-    assert.ok(run(room, 25, () => p.state.held === HELD.cell), `niet in de cel vanaf ${JSON.stringify(spot)}`);
+    assert.ok(run(room, 25, () => p.state.held === HELD.cell), `not in the cell from ${JSON.stringify(spot)}`);
   }
 });
 
-test('twee daders worden na elkaar opgehaald en weglopen uit het spel laat niets hangen', () => {
+test('two culprits are picked up one after the other and leaving the game leaves nothing hanging', () => {
   const { room, players: [a, b] } = setup(2);
   smash(room, a!, panes[0]!);
   smash(room, b!, panes[30]!);
@@ -111,11 +111,11 @@ test('twee daders worden na elkaar opgehaald en weglopen uit het spel laat niets
     smash(c.room, c.p, panes[0]!);
     assert.ok(run(c.room, 60, () => c.p.state.held === phase && (phase > 0 || !!c.room.police.car)));
     c.room.leave(c.p);
-    assert.ok(run(c.room, 25, () => !c.room.police.car && !c.room.police.cop), `blijft hangen in fase ${phase}`);
+    assert.ok(run(c.room, 25, () => !c.room.police.car && !c.room.police.cop), `gets stuck in phase ${phase}`);
   }
 });
 
-test('een kapot raam kun je niet zemen, en een ronde met computerspelers komt toch af', () => {
+test('a broken window cannot be washed, and a round with computer players still gets finished', () => {
   const { room, p } = setup();
   Object.assign(room.settings, { minutes: 30, bots: 2 });
   run(room, 0.2);

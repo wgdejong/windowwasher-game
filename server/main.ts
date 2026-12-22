@@ -14,19 +14,19 @@ try {
     trustProxy: process.env.TRUST_PROXY === '1',
     lagMs: Number(process.env.FAKE_LAG_MS ?? 0),
   });
-  console.log(`\nWindowwasher draait.\n  Beheer: http://localhost:${app.port}/beheer`);
+  console.log(`\nWindowwasher is running.\n  Admin: http://localhost:${app.port}/admin`);
   if (online) {
-    console.log(`  Vrienden: ${app.store.address || 'vul op de beheerpagina eerst je internetadres in'}`);
-    console.log(`  Poort ${app.port} staat open voor je netwerk. Beheer kan alleen op deze pc.`);
+    console.log(`  Friends: ${app.store.address || 'enter your internet address on the admin page first'}`);
+    console.log(`  Port ${app.port} is open to your network. Admin access only works on this PC.`);
   }
-  if (!app.store.adminRecord()) console.log('\n  Let op: stel eerst een beheerderswachtwoord in, via het icoontje bij de klok of met: npm run wachtwoord');
+  if (!app.store.adminRecord()) console.log('\n  Note: set an admin password first, via the tray icon next to the clock or with: npm run password');
   const stop = () => void app.close().then(() => process.exit(0));
   for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, stop);
-  // Gestart door het icoontje bij de klok: stoppen zodra dat de invoer sluit of zelf wegvalt.
+  // Started by the tray icon: stop when it closes the input or disappears itself.
   if (process.argv.includes('--tray')) process.stdin.on('end', stop).on('error', stop).resume();
-  else console.log('\nStoppen: Ctrl+C\n');
+  else console.log('\nStop: Ctrl+C\n');
 } catch (e) {
   const inUse = (e as NodeJS.ErrnoException).code === 'EADDRINUSE';
-  console.error(inUse ? `Poort ${port} is al in gebruik. Draait Windowwasher al?` : e);
+  console.error(inUse ? `Port ${port} is already in use. Is Windowwasher already running?` : e);
   process.exit(1);
 }

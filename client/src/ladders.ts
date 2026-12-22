@@ -1,4 +1,4 @@
-// Tekent de ladders: liggend, op iemands schouder, of tegen een gevel.
+// Draws the ladders: lying down, on someone's shoulder, or against a wall.
 import * as THREE from 'three';
 import { LADDER_FOOT, LADDER_LEAN, LADDER_LENGTH, type Ladder } from '../../shared/ladder.ts';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -13,7 +13,7 @@ function buildLadder() {
     b.castShadow = true;
     g.add(b);
   };
-  // De ladder loopt langs y, met het midden in de oorsprong.
+  // The ladder runs along y, with its middle at the origin.
   for (const s of [1, -1]) box(rail, 0.06, LADDER_LENGTH, 0.09, s * 0.24, 0);
   for (let y = -LADDER_LENGTH / 2 + 0.25; y < LADDER_LENGTH / 2; y += 0.34) box(rung, 0.46, 0.05, 0.06, 0, y);
   return g;
@@ -40,7 +40,7 @@ export class LadderViews {
       mesh.visible = !(hideAt && l.pane >= 0 && Math.abs(relative(hideAt, l.x, l.z).right) < hideAt.w && Math.abs(relative(hideAt, l.x, l.z).out) < 3);
       const root = l.by ? carrier(l.by) : undefined;
       if (root) {
-        // Op de rechterschouder, in de looprichting.
+        // On the right shoulder, in the walking direction.
         const y = root.rotation.y;
         mesh.position.set(root.position.x - Math.cos(y) * 0.38, root.position.y + 1.42, root.position.z + Math.sin(y) * 0.38);
         mesh.rotation.set(Math.PI / 2, y, 0);

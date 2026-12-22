@@ -1,5 +1,5 @@
-// Alles wat als gewone HTML over het 3D-beeld ligt: spelerslijst, chat en meldingen.
-// Teksten van spelers gaan altijd via textContent, nooit als HTML.
+// Everything that sits on top of the 3D view as plain HTML: player list, chat and messages.
+// Text from players always goes through textContent, never as HTML.
 import { COLORS, type PlayerInfo, type Result } from '../../shared/protocol.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,7 +11,7 @@ export function showPlayers(players: Iterable<PlayerInfo>, me: number) {
     const li = document.createElement('li');
     const dot = document.createElement('i');
     dot.style.setProperty('--c', COLORS[p.color]!);
-    li.append(dot, p.id === me ? `${p.name} (jij)` : p.name);
+    li.append(dot, p.id === me ? `${p.name} (you)` : p.name);
     return li;
   }));
 }
@@ -60,15 +60,15 @@ $('notice-button').addEventListener('click', () => location.reload());
 
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-/** Alleen aanpassen bij een verschil: deze functies draaien elk beeldje. */
+/** Only update when something differs: these functions run every frame. */
 function setText(el: HTMLElement, text: string) { if (el.textContent !== text) el.textContent = text; }
 function setWidth(el: Element, percent: number) { (el as HTMLElement).style.width = `${percent}%`; }
 
-/** `left` is het aantal seconden dat nog over is, of null als er geen ronde bezig is. */
+/** `left` is the number of seconds remaining, or null when no round is in progress. */
 export function showRound(left: number | null, percent: number) {
   const bar = $('round-bar'), time = $('round-time');
   bar.hidden = $('round-percent').hidden = left === null;
-  setText(time, left === null ? 'Druk bij de witte bus op E om een ronde te starten' : clockText(left));
+  setText(time, left === null ? 'Press E at the white van to start a round' : clockText(left));
   time.className = left === null ? '' : left <= 30 ? 'clock hurry' : 'clock';
   setText($('round-percent'), `${percent}%`);
   bar.setAttribute('aria-valuenow', String(percent));
@@ -82,41 +82,41 @@ export function showWater(level: number) {
   $('bucket').className = level < 0.01 ? 'empty' : '';
 }
 
-/** Bordje dat ergens naar wijst. Plek in beeldpunten; aan de rand van het beeld komt er een pijl bij. */
+/** Sign that points somewhere. Position in pixels; at the edge of the screen it gets an arrow. */
 export function showMarker(id: 'water-marker' | 'bird-marker' | 'dog-marker' | 'police-marker' | 'dirt-marker' | 'rush-marker', label: string, m: { x: number; y: number; meters: number } | null) {
   const el = $(id);
   el.hidden = !m;
   if (!m) return;
-  // Langs de randen, maar niet over het kaartje linksboven of de uitleg rechtsonder.
+  // Along the edges, but not over the map in the top left or the help in the bottom right.
   const edge = 24 + label.length * 5 + 40, x = Math.max(edge, Math.min(innerWidth - edge, m.x)), y = Math.max(m.x < 330 ? 270 : 130, Math.min(innerHeight - (m.x > innerWidth - 300 ? 230 : 150), m.y));
   setText(el, `${m.x < edge ? '◀ ' : ''}${label} ${m.meters} m${m.x > innerWidth - edge ? ' ▶' : ''}`);
   el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
 }
 
-/** Aftellen in de cel; null als je vrij bent. */
+/** Countdown in the cell; null when you are free. */
 export function showJail(left: number | null) {
   $('jail').hidden = left === null;
   if (left !== null) setText($('jail-left'), String(left));
 }
-/** Even zwart, zodat je niet door de wereld springt. */
+/** Briefly black, so you do not see yourself jump through the world. */
 export function blink() {
   $('fade').getAnimations().forEach((a) => a.cancel());
   $('fade').animate([{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }], { duration: 900, easing: 'ease-out' });
 }
 
-/** Balkje met de verrassing die nu bezig is; null als er niets is. */
+/** Bar showing the current surprise; null when there is none. */
 export function showEvent(text: string | null, left = 0) {
   $('event').hidden = !text;
   if (text) setText($('event'), `${text} ${clockText(left)}`);
 }
-/** Schuim in je ogen: het beeld trekt langzaam weer open. */
+/** Foam in your eyes: the view slowly clears again. */
 export function foam() {
   const el = $('foam');
   el.getAnimations().forEach((a) => a.cancel());
   el.style.backgroundPosition = Array.from({ length: 6 }, () => `${Math.round(Math.random() * 60)}px ${Math.round(Math.random() * 60)}px`).join(', ');
   el.animate([{ opacity: 0.97, transform: 'translateY(0)' }, { opacity: 0.92, transform: 'translateY(2%)', offset: 0.45 }, { opacity: 0, transform: 'translateY(14%)' }], { duration: 3200, easing: 'ease-in' });
 }
-/** Een bedrag dat bij de kas omhoog zweeft. */
+/** An amount that floats up next to the cash. */
 export function showEarned(amount: number) {
   const el = document.createElement('span');
   el.className = amount < 0 ? 'earned loss' : 'earned';
@@ -136,16 +136,16 @@ export function toast(text: string, ms = 3000) {
 export function showResult(r: Result | null) {
   $('result').hidden = !r;
   if (!r) return;
-  $('result-title').textContent = r.won ? 'Alles schoon!' : `${r.percent}% schoon`;
-  $('result-text').textContent = r.won ? `De hele wijk blinkt, in ${clockText(r.seconds)}.` : 'De ronde is voorbij. Er zit nog vuil op de ramen.';
-  $('result-money').textContent = `Deze ronde verdiend: € ${r.money.toLocaleString('nl-NL')}`;
+  $('result-title').textContent = r.won ? 'All clean!' : `${r.percent}% clean`;
+  $('result-text').textContent = r.won ? `The whole neighbourhood sparkles, in ${clockText(r.seconds)}.` : 'The round is over. There is still dirt on the windows.';
+  $('result-money').textContent = `Earned this round: € ${r.money.toLocaleString('en-GB')}`;
   $('result-awards').replaceChildren(...r.awards.map((a) => {
     const li = document.createElement('li'), b = document.createElement('b');
     b.textContent = a.title;
     li.append(b, `${a.name} ${a.why}`);
     return li;
   }));
-  const m2 = (n: number) => `${n.toLocaleString('nl-NL')} m²`;
+  const m2 = (n: number) => `${n.toLocaleString('en-GB')} m²`;
   $('result-rows').replaceChildren(...r.rows.map((p) => {
     const tr = document.createElement('tr');
     tr.append(...[p.name, m2(p.soap), m2(p.wipe), `${p.pushes}x`].map((t) => {

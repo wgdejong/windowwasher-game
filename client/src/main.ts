@@ -1,16 +1,16 @@
-// Toegang en startscherm. Het spel zelf wordt pas geladen als de server de sleutel goedkeurt.
+// Access and start screen. The game itself only loads once the server approves the key.
 import { COLORS } from '../../shared/protocol.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** De sleutel staat achter # in de link en gaat daardoor nooit mee in een webadres naar de server. */
+/** The key comes after # in the link, so it is never sent to the server as part of a web address. */
 function readKey() {
   const fromLink = location.hash.slice(1);
   if (fromLink) {
     sessionStorage.setItem('key', fromLink);
     history.replaceState(null, '', '/');
   }
-  // Per tabblad, zodat je met twee links in twee vensters kunt testen; localStorage onthoudt de laatste geldige.
+  // Per tab, so you can test with two links in two windows; localStorage remembers the last valid one.
   return sessionStorage.getItem('key') ?? localStorage.getItem('key');
 }
 
@@ -22,14 +22,14 @@ async function enter() {
   try {
     res = await fetch('/api/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
   } catch {
-    closed.textContent = 'De server is niet bereikbaar. Ververs de pagina om het opnieuw te proberen.';
+    closed.textContent = 'The server cannot be reached. Refresh the page to try again.';
     return;
   }
   if (!res.ok) {
     if (res.status === 403) {
       sessionStorage.removeItem('key');
       if (localStorage.getItem('key') === key) localStorage.removeItem('key');
-    } else closed.textContent = 'Even geduld: probeer het over een minuut opnieuw.';
+    } else closed.textContent = 'One moment please: try again in a minute.';
     return;
   }
   const { name } = await res.json() as { name: string };
@@ -50,11 +50,12 @@ function showStart(key: string, name: string) {
     input.value = String(i);
     input.checked = i === saved;
     input.style.setProperty('--c', c);
-    input.setAttribute('aria-label', `Kleur ${i + 1}`);
+    input.setAttribute('aria-label', `Colour ${i + 1}`);
     $('colors').append(input);
   });
   const form = $<HTMLFormElement>('start'), quality = $<HTMLSelectElement>('quality');
-  quality.value = localStorage.getItem('quality') ?? 'auto';
+  const stored = localStorage.getItem('quality') ?? 'auto', old: Record<string, string> = { laag: 'low', normaal: 'normal', hoog: 'high' }; // values used up to version 1.1
+  quality.value = old[stored] ?? stored;
   if (!quality.value) quality.value = 'auto';
   form.hidden = false;
   form.addEventListener('submit', async (e) => {
@@ -69,6 +70,6 @@ function showStart(key: string, name: string) {
   });
 }
 
-// Een nieuwe link in een al geopend tabblad verandert alleen het deel achter #.
+// A new link in a tab that is already open only changes the part after #.
 addEventListener('hashchange', () => { if (location.hash.length > 1) location.reload(); });
 void enter();

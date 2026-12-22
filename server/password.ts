@@ -1,13 +1,13 @@
-// Stelt het beheerderswachtwoord in. Werkt ook terwijl de server draait.
+// Sets the admin password. Also works while the server is running.
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { Store } from './store.ts';
 
-// Wat je typt gaat naar deze lege uitvoer, zodat het wachtwoord niet in beeld komt.
+// What you type goes to this empty output, so the password does not appear on screen.
 const output = new Writable({ write(_chunk, _enc, done) { done(); } });
 const rl = createInterface({ input: process.stdin, output, terminal: process.stdin.isTTY });
-rl.on('SIGINT', () => { process.stdout.write('\nAfgebroken, er is niets gewijzigd.\n'); process.exit(1); });
+rl.on('SIGINT', () => { process.stdout.write('\nCancelled, nothing was changed.\n'); process.exit(1); });
 const lines = rl[Symbol.asyncIterator]();
 
 async function ask(q: string) {
@@ -17,14 +17,14 @@ async function ask(q: string) {
   return value ?? '';
 }
 
-const pw = await ask('Nieuw beheerderswachtwoord (minstens 12 tekens, je ziet niets tijdens het typen): ');
-let error = pw.length < 12 ? 'Te kort: gebruik minstens 12 tekens.' : pw.length > 200 ? 'Te lang: gebruik hoogstens 200 tekens.' : '';
-if (!error && (await ask('Nog een keer: ')) !== pw) error = 'De wachtwoorden zijn niet gelijk.';
+const pw = await ask('New admin password (at least 12 characters, nothing is shown while typing): ');
+let error = pw.length < 12 ? 'Too short: use at least 12 characters.' : pw.length > 200 ? 'Too long: use at most 200 characters.' : '';
+if (!error && (await ask('Once more: ')) !== pw) error = 'The passwords do not match.';
 rl.close();
 if (error) {
-  console.error(error + ' Er is niets gewijzigd.');
+  console.error(error + ' Nothing was changed.');
   process.exitCode = 1;
 } else {
   await new Store(process.env.DATA_DIR ?? fileURLToPath(new URL('../data', import.meta.url))).setPassword(pw);
-  console.log('Wachtwoord ingesteld.');
+  console.log('Password set.');
 }

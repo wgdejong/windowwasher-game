@@ -1,4 +1,4 @@
-// Tekent de straat, de lucht, de zon en de vogels. Alles wordt in code gemaakt.
+// Draws the street, the sky, the sun and the birds. Everything is created in code.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -13,11 +13,11 @@ import type { Level } from './view.ts';
 
 type Mat = keyof Materials;
 
-/** Draait iets uit straat `k` naar zijn plek in de wereld. */
+/** Turns something from street `k` to its place in the world. */
 const turned = (k: number) => new THREE.Matrix4().makeTranslation(CENTER.x, 0, CENTER.z)
   .multiply(new THREE.Matrix4().makeRotationY(k * Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-CENTER.x, 0, -CENTER.z));
 
-/** Verzamelt losse vormen per materiaal en voegt ze samen, zodat tekenen snel blijft. Met een straat erbij draait hij alles mee. */
+/** Collects loose shapes per material and merges them, so drawing stays fast. Given a street, it turns everything along with it. */
 export class Builder {
   private parts = new Map<Mat, THREE.BufferGeometry[]>();
   private at: THREE.Matrix4 | null;
@@ -33,7 +33,7 @@ export class Builder {
     for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     if (mat !== 'room') {
-      // Textuur in meters op de wereld geplakt, per driehoek vanuit de richting waar die naartoe kijkt.
+      // Texture mapped onto the world in metres, per triangle from the direction it faces.
       const uv = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) {
         const t = i - i % 3, nx = Math.abs(nor.getX(t)), ny = Math.abs(nor.getY(t)), nz = Math.abs(nor.getZ(t));
@@ -61,7 +61,7 @@ export class Builder {
   }
 }
 
-/** Vaste "willekeur", zodat de straat er bij iedereen hetzelfde uitziet. */
+/** Fixed "randomness", so the street looks the same for everyone. */
 const noise = (i: number) => { const s = Math.sin(i * 127.1) * 43758.5453; return s - Math.floor(s); };
 let seed = 1;
 const rnd = () => {
@@ -71,7 +71,7 @@ const rnd = () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-/** Losse blaadjes op een oppervlak. De belichting volgt de vorm eronder, dat oogt zacht en vol. */
+/** Loose leaves on a surface. The lighting follows the shape underneath, which looks soft and full. */
 class Leaves {
   private at: THREE.Matrix4 | null;
   constructor(street = 0) { this.at = street ? turned(street) : null; }
@@ -100,7 +100,7 @@ class Leaves {
       this.leaf(x + nx * q, y + ny * q, z + nz * q, nx, ny, nz, size * (0.7 + rnd() * 0.6), color, 0.78 + ny * 0.25);
     }
   }
-  /** Bovenkant en zijkanten van een heg. */
+  /** Top and sides of a hedge. */
   hedge(x: number, z: number, w: number, h: number, d: number, perM2: number, size: number, color: THREE.Color) {
     for (const [area, nx, ny, nz] of [[w * d, 0, 1, 0], [h * d, 1, 0, 0], [h * d, -1, 0, 0], [w * h, 0, 0, 1], [w * h, 0, 0, -1]] as const) {
       for (let i = 0; i < area * perM2; i++) {
@@ -125,7 +125,7 @@ const bright = (c: string, k: number) => new THREE.Color(c).multiplyScalar(k);
 const BRICK = ['#b4563c', '#c27848', '#95463a', '#cf9d6c', '#a65c44'].map((c) => bright(c, 2));
 const DOOR = ['#1f5f8b', '#2e7d4f', '#c23b32', '#e0a526', '#5b3f8c'];
 const PAINT = ['#d8402f', '#2f7fc4', '#f2b93a', '#cfd5da', '#3f9a5f', '#8560bd', '#f6f7f8'];
-/** Wit, alleen voor de politieauto. */
+/** White, only for the police car. */
 const POLICE_PAINT = 6;
 const LEAF = ['#4e9a3c', '#6bb043', '#3d8a45'].map((c) => new THREE.Color(c));
 const PETAL = ['#ffffff', '#f9c62e', '#ee63a8', '#ea4335'];
@@ -138,7 +138,7 @@ function buildHouses(k: number, solid: Builder, flat: Builder) {
     const prism = (half: number, top: number, depth: number) => new THREE.ExtrudeGeometry(
       new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(half, 0), new THREE.Vector2(0, top)]), { depth, bevelEnabled: false });
     solid.add('roof', prism(HOUSE_D / 2 + 0.35, 2.7, len + 0.4), bright('#b04a36', 1.5), start - 0.2, HOUSE_H, z, Math.PI / 2);
-    // Gemetselde topgevels, net iets buiten het dak.
+    // Brick gable ends, just outside the roof.
     solid.add('brick', prism(HOUSE_D / 2 - 0.1, 2.32, len + 0.44), BRICK[0]!, start - 0.22, HOUSE_H, z, Math.PI / 2);
     solid.add('matte', new THREE.CylinderGeometry(0.13, 0.13, len + 0.5, 12).rotateZ(Math.PI / 2), '#8f3c2e', mid, HOUSE_H + 2.68, z);
     solid.box('paint', WHITE, len + 0.4, 0.24, 0.3, mid, HOUSE_H - 0.04, side * (FACADE_Z - 0.15));
@@ -148,13 +148,13 @@ function buildHouses(k: number, solid: Builder, flat: Builder) {
 
   for (const house of houses) {
     if (house.k !== k) continue;
-    const h = { ...house, x: house.a }; // hier telt alleen de plek in de eigen straat
+    const h = { ...house, x: house.a }; // only the position within its own street matters here
     const s = h.side, front = s * FACADE_Z, out = -s, dx = h.x + 1.8;
     const on = (mat: Mat, c: THREE.ColorRepresentation, w: number, hh: number, d: number, x: number, y: number, lift: number) => solid.box(mat, c, w, hh, d, x, y, front + out * lift);
     solid.box('brick', BRICK[h.variant]!, HOUSE_W, HOUSE_H, HOUSE_D, h.x, HOUSE_H / 2, s * (FACADE_Z + HOUSE_D / 2));
     on('paving', bright('#9b938a', 1.3), HOUSE_W, 0.4, 0.06, h.x, 0.2, 0.03);
     on('matte', '#ddd6c8', HOUSE_W, 0.12, 0.05, h.x, 2.95, 0.025);
-    // De achterkant kijkt uit op de binnentuin.
+    // The back looks out on the courtyard.
     if (s > 0) {
       const back = FACADE_Z + HOUSE_D;
       for (const [u, y, w, hh] of [[-1.4, 4.3, 1.4, 1.2], [1.4, 4.3, 1.4, 1.2], [-1, 1.2, 2.6, 2.1]] as const) {
@@ -163,13 +163,13 @@ function buildHouses(k: number, solid: Builder, flat: Builder) {
         solid.box('paint', WHITE, 0.07, hh, 0.05, h.x + u, y, back + 0.1);
       }
     }
-    // Schoorsteen met potten
+    // Chimney with pots
     const cz = s * (FACADE_Z + HOUSE_D / 2);
     solid.box('brick', BRICK[(h.variant + 2) % 5]!, 0.7, 1.4, 0.7, h.x + 2.2, HOUSE_H + 2.6, cz);
     solid.box('matte', '#cfc8ba', 0.82, 0.1, 0.82, h.x + 2.2, HOUSE_H + 3.32, cz);
     for (const o of [-0.16, 0.16]) solid.add('matte', new THREE.CylinderGeometry(0.09, 0.12, 0.3, 12), '#b5603f', h.x + 2.2 + o, HOUSE_H + 3.5, cz);
 
-    // Voordeur: kozijn, panelen, ruitje, brievenbus, klink en stoep
+    // Front door: frame, panels, pane, letterbox, handle and step
     on('paint', WHITE, 1.28, 2.42, 0.12, dx, 1.21, 0.06);
     const door = DOOR[(h.id * 3) % DOOR.length]!;
     on('gloss', door, 1, 2.2, 0.06, dx, 1.12, 0.12);
@@ -179,7 +179,7 @@ function buildHouses(k: number, solid: Builder, flat: Builder) {
     on('metal', '#e2bd55', 0.3, 0.07, 0.03, dx, 1.2, 0.165);
     solid.add('metal', new THREE.SphereGeometry(0.05, 14, 10), '#e2bd55', dx - 0.4, 1.1, front + out * 0.2);
     solid.box('paving', bright('#b9b2a6', 1.2), 1.4, 0.12, 0.5, dx, 0.03, front + out * 0.25);
-    // Buitenlampje
+    // Outdoor lamp
     on('metal', '#2c3136', 0.12, 0.24, 0.14, dx - 0.85, 2.05, 0.07);
     on('gloss', '#fff1c0', 0.09, 0.14, 0.1, dx - 0.85, 2.03, 0.12);
 
@@ -193,7 +193,7 @@ function buildHouses(k: number, solid: Builder, flat: Builder) {
       }
       on('paint', WHITE, 0.07, w.h, 0.04, x, w.y, 0.115);
       on('paving', bright('#d8d2c5', 1.2), w.w + 0.4, 0.09, 0.28, x, w.y - w.h / 2 - 0.15, 0.13);
-      // Rollaag boven het raam
+      // Brick course above the window
       on('matte', '#d9d1c2', w.w + 0.36, 0.2, 0.05, x, w.y + w.h / 2 + 0.22, 0.025);
     });
 
@@ -219,7 +219,7 @@ function buildVehicle(b: Builder, p: Prop) {
       b.add('metal', new THREE.CylinderGeometry(r * 0.2, r * 0.2, 0.18, 12).rotateX(Math.PI / 2), '#7d868d', x, r, z);
     }
   };
-  /** Zijaanzicht met ronde randen, uitgetrokken over de breedte. */
+  /** Side view with rounded edges, extruded across the width. */
   const side = (mat: Mat, color: THREE.ColorRepresentation, width: number, bevel: number, points: [number, number][]) => {
     const shape = new THREE.Shape();
     shape.moveTo(...points[0]!);
@@ -249,7 +249,7 @@ function buildVehicle(b: Builder, p: Prop) {
     return;
   }
 
-  // De bus van het glazenwassersbedrijf, met een spons op het dak.
+  // The window washers' van, with a sponge on the roof.
   b.round('gloss', '#e4e8ea', 3.75, 1.85, 2, 0.14, p.x - 0.62, 1.3, p.z);
   side('gloss', '#e4e8ea', 1.96, 0.1, [[0.9, 0.42], [0.9, 1.95], [1.35, 1.98], [2.0, 1.25], [2.4, 1.05], [2.42, 0.5], [1.6, 0.4]]);
   side('glass', '#33444f', 2.02, 0.06, [[1.3, 1.3], [1.3, 1.8], [1.48, 1.78], [1.88, 1.3], [1.6, 1.26]]);
@@ -268,7 +268,7 @@ function buildVehicle(b: Builder, p: Prop) {
   wheels(0.4, 1.6, 0.93);
 }
 
-/** Opschrift op beide zijkanten van de bus. */
+/** Lettering on both sides of the van. */
 function buildSigns() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -280,7 +280,7 @@ function buildSigns() {
   c.fillText('Windowwasher', 512, 120, 980);
   c.fillStyle = '#3f9a5f';
   c.font = 'italic 600 58px "Trebuchet MS", sans-serif';
-  c.fillText('streeploos of gratis nat', 512, 205, 980);
+  c.fillText('streak-free or drenched for free', 512, 205, 980);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -299,7 +299,7 @@ function buildTree(p: Prop, solid: Builder, materials: Materials) {
   solid.add('wood', new THREE.CylinderGeometry(0.11, 0.2, 3, 12), bark, p.a, 1.5, p.b);
   solid.add('wood', new THREE.CylinderGeometry(0.19, 0.34, 0.25, 12), bark, p.a, 0.12, p.b);
   solid.box('matte', '#6b4f3a', 1.1, 0.04, 1.1, p.a, 0.045, p.b);
-  // De kruin is een los object, zodat hij verborgen kan worden als hij het zicht op een klimmer blokkeert.
+  // The tree top is a separate object, so it can be hidden when it blocks the view of a climber.
   const crown = new THREE.Group(), core = new Builder(), leaves = new Leaves();
   for (let i = 0; i < 7; i++) {
     const a = i * 2.4 + p.variant, far = i === 0 ? 0 : 0.62, r = i === 0 ? 1.05 : 0.62 + rnd() * 0.25, c = LEAF[(p.variant + i) % 3]!;
@@ -312,11 +312,11 @@ function buildTree(p: Prop, solid: Builder, materials: Materials) {
   return crown;
 }
 
-/** Alles van één straat, in de eigen richting van die straat; de bouwers draaien het op zijn plek. */
+/** Everything in one street, in that street's own direction; the builders turn it into place. */
 function buildOneStreet(k: number, materials: Materials) {
   const solid = new Builder(k), flat = new Builder(k), green = new Leaves(k), crowns: THREE.Group[] = [];
 
-  // De stukken grijpen als een molentje in elkaar, zodat ze samen het rondje vullen zonder te overlappen.
+  // The pieces interlock like a pinwheel, so together they fill the loop without overlapping.
   const strip = (mat: Mat, c: THREE.ColorRepresentation, a0: number, a1: number, h: number, w: number, y: number, b: number) => flat.box(mat, c, a1 - a0, h, w, (a0 + a1) / 2, y, b);
   const R = HALF + ROAD_Z, r = HALF - ROAD_Z, W = SIDEWALK_Z - ROAD_Z, mid = (ROAD_Z + SIDEWALK_Z) / 2, stone = bright('#c9c2b6', 1.35);
   strip('asphalt', bright('#666c74', 1.25), -R, r, 0.2, ROAD_Z * 2, -0.08, 0);
@@ -339,7 +339,7 @@ function buildOneStreet(k: number, materials: Materials) {
     solid.add('metal', new THREE.CylinderGeometry(0.045, 0.045, 0.28, 12).rotateX(Math.PI / 2), '#e0ad4b', x, 0.88, z + out * 0.17);
     solid.add('metal', new THREE.CylinderGeometry(0.03, 0.04, 0.12, 12), '#e0ad4b', x, 0.82, z + out * 0.29);
     solid.add('gloss', new THREE.TorusGeometry(0.09, 0.025, 10, 20).rotateX(Math.PI / 2), '#2f9fe0', x, 0.98, z + out * 0.17);
-    // Blauw bordje met een witte druppel, zodat je de kraan vanaf de straat ziet.
+    // Blue sign with a white drop, so you can see the tap from the street.
     solid.round('paint', '#ffffff', 0.5, 0.5, 0.04, 0.02, x, 1.5, z + out * 0.03);
     solid.round('paint', '#1f78d1', 0.44, 0.44, 0.04, 0.02, x, 1.5, z + out * 0.045);
     solid.add('paint', new THREE.SphereGeometry(0.1, 20, 12).scale(1, 1, 0.2), '#ffffff', x, 1.45, z + out * 0.07);
@@ -376,7 +376,7 @@ function buildOneStreet(k: number, materials: Materials) {
     }
   }
 
-  // Rand van de speelwereld: een schutting achter de steeg en hagen om de plantsoentjes in de hoeken.
+  // Edge of the game world: a fence behind the alley and hedges around the small green corners.
   const edge = HALF - EDGE - 0.45, corner = EDGE + 0.8;
   solid.box('wood', bright('#c08d58', 1.3), 6, 1.8, 0.08, 0, 0.95, edge);
   solid.box('wood', bright('#a9773f', 1.3), 6, 0.08, 0.18, 0, 1.88, edge);
@@ -384,7 +384,7 @@ function buildOneStreet(k: number, materials: Materials) {
     const w = corner - HALF, m = s * (corner + HALF) / 2;
     solid.box('leaf', bright('#3f8040', 0.5), w - 0.06, 1.66, 0.74, m, 0.83, edge);
     green.hedge(m, edge, w, 1.7, 0.8, 45, 0.11, LEAF[2]!);
-    // Struiken waar de hond uit komt.
+    // Bushes the dog comes out of.
     for (const [a, b, q] of [[s * (HALF + 13.2), -15.6, 0.8], [s * (HALF + 11.8), -15.9, 0.6]] as const) {
       solid.add('leaf', new THREE.IcosahedronGeometry(q * 0.94, 3), bright('#3f8038', 0.5), a, q * 0.5, b);
       green.ball(a, q * 0.5, b, q, 260, 0.13, LEAF[1]!);
@@ -393,7 +393,7 @@ function buildOneStreet(k: number, materials: Materials) {
   return { objects: [...solid.meshes(materials, true), ...flat.meshes(materials, false), green.mesh(materials.leaf)], crowns };
 }
 
-/** Bakje met een beeld in het midden: een reuzenspons waar water uit komt. */
+/** Basin with a statue in the middle: a giant sponge with water running from it. */
 function buildFountain(solid: Builder, flat: Builder, x: number, z: number) {
   const ring = (r0: number, r1: number, h: number) => new THREE.LatheGeometry([new THREE.Vector2(r0, 0), new THREE.Vector2(r0, h), new THREE.Vector2(r1, h), new THREE.Vector2(r1, 0)].reverse(), 40);
   flat.add('paving', new THREE.CylinderGeometry(3.3, 3.3, 0.1, 48), bright('#d2c6b4', 1.3), x, -0.02, z);
@@ -404,7 +404,7 @@ function buildFountain(solid: Builder, flat: Builder, x: number, z: number) {
   solid.round('matte', '#3f9a5f', 0.95, 0.14, 0.6, 0.05, x, 1.58, z);
 }
 
-/** Huisnummers op één gezamenlijk plaatje. */
+/** House numbers on one shared image. */
 function buildNumbers() {
   const COLS = 8, ROWS = Math.ceil(houses.length / COLS), S = 64, canvas = document.createElement('canvas');
   canvas.width = COLS * S;
@@ -455,10 +455,10 @@ function buildStreet(materials: Materials) {
   };
 }
 
-/** Grassprieten in de tuinen en steegjes, die meewaaien in de wind. */
+/** Blades of grass in the gardens and alleys, swaying in the wind. */
 function buildGrass(time: { value: number }) {
   const MAX = 21000, up: number[] = [], pos: number[] = [];
-  // Elk vlak twee keer, met beide kijkrichtingen: zo blijft de belichting aan de achterkant gelijk aan die van de grond.
+  // Every face twice, facing both ways: that keeps the lighting at the back the same as the ground's.
   const w = 0.014, quad: [number, number, number][] = [[-w, 0, 0], [w, 0, 0], [w * 0.7, 0.55, 0.12], [-w * 0.7, 0.55, 0.12], [0, 1, 0.4]];
   for (const tri of [[0, 1, 2], [0, 2, 3], [3, 2, 4]]) for (const order of [tri, [...tri].reverse()]) for (const i of order) { pos.push(...quad[i]!); up.push(0, 1, 0); }
   const g = new THREE.BufferGeometry();
@@ -471,7 +471,7 @@ function buildGrass(time: { value: number }) {
       transformed.z += position.y * position.y * 0.35 * (0.4 + sin(time * 1.7 + instanceMatrix[3].x * 0.55 + instanceMatrix[3].z * 0.8));`);
   };
   const o = new THREE.Object3D(), c = new THREE.Color();
-  /** Waar gras groeit, in straatmaten: van a tot a, van b tot b, en hoe vaak. */
+  /** Where grass grows, in street coordinates: from a to a, from b to b, and how dense. */
   const lawns: [number, number, number, number][] = [
     [-3, 3, -16.2, -5.7], [27.2, 43, -16, -5.7], [5.6, 10.4, 5.7, 16.6], [10.6, 18.4, 5.7, 8.4], [-10.4, 10.4, 16.7, HALF],
   ];
@@ -482,14 +482,14 @@ function buildGrass(time: { value: number }) {
       let a: number, b: number;
       if (rnd() < 0.55) {
         const h = here[Math.floor(rnd() * here.length)]!, u = (rnd() - 0.5) * 5.6;
-        if (u > 1.14 && u < 2.46) continue; // tuinpad
+        if (u > 1.14 && u < 2.46) continue; // garden path
         a = h.a + u;
         b = h.side * (SIDEWALK_Z + 0.03 + rnd() * (FACADE_Z - SIDEWALK_Z - 0.1));
       } else {
         const [a0, a1, b0, b1] = lawns[[0, 1, 1, 2, 3, 4, 4][Math.floor(rnd() * 7)]!]!;
         a = a0 + rnd() * (a1 - a0);
         b = b0 + rnd() * (b1 - b0);
-        // De binnentuin is een kwart per straat, met een pleintje om de fontein.
+        // Each street holds a quarter of the courtyard, with a small square around the fountain.
         if (b > 16.6 && (Math.abs(a) > HALF - b || Math.hypot(a, HALF - b) < 3.3)) continue;
       }
       const h = 0.07 + rnd() * 0.11, p = turn(k, a, b);
@@ -509,7 +509,7 @@ function buildGrass(time: { value: number }) {
 
 const HORIZON = '#cfeaf7', WHITE_LIGHT = new THREE.Color('#fff6e6');
 
-/** Koepel die van lichtblauw bij de horizon naar dieper blauw verloopt. */
+/** Dome that fades from light blue at the horizon to a deeper blue. */
 function buildSky(white = 0) {
   const g = new THREE.SphereGeometry(300, 48, 40), pos = g.attributes.position!, colors: number[] = [];
   const low = new THREE.Color(HORIZON), mid = new THREE.Color('#7cc4ee'), high = new THREE.Color('#2f86d1'), c = new THREE.Color();
@@ -525,7 +525,7 @@ function buildSky(white = 0) {
   return m;
 }
 
-/** Lachende zon met zonnebril. */
+/** Smiling sun with sunglasses. */
 function buildSun() {
   const g = new THREE.Group();
   const mat = (c: string, glow = 1) => new THREE.MeshBasicMaterial({ color: bright(c, glow), fog: false });
@@ -599,7 +599,7 @@ function buildClouds() {
 }
 
 const RAIN_H = 14;
-/** Twee lagen regenstrepen die boven elkaar aansluiten, rond de camera. */
+/** Two layers of rain streaks that join above each other, around the camera. */
 function buildRain() {
   const pos: number[] = [];
   for (let i = 0; i < 2400; i++) {
@@ -616,11 +616,11 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const materials = createMaterials(), wind = { value: 0 };
   scene.fog = new THREE.Fog(HORIZON, 55, 190);
 
-  // De lucht belicht alles zacht en spiegelt in lak en glas.
+  // The sky lights everything softly and reflects in paint and glass.
   const sky = buildSky(), surroundings = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
   const ground = new THREE.Mesh(new THREE.CircleGeometry(290, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#c9c0a4' }));
   ground.position.y = -2;
-  // Minder blauw dan de zichtbare lucht, anders kleurt alles in de schaduw blauw.
+  // Less blue than the visible sky, otherwise everything in the shade turns blue.
   surroundings.add(buildSky(0.72), ground);
   scene.environment = pmrem.fromScene(surroundings, 0.02, 0.1, 400).texture;
   scene.environmentIntensity = 1.15;
@@ -642,7 +642,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     const flock = Math.floor(i / 5), n = i % 5;
     const b = buildBird(['#ffffff', '#3b4650', '#e9e2d0'][flock]!);
     scene.add(b.g);
-    // V-formatie per groepje.
+    // V formation per group.
     return { ...b, flock, back: Math.ceil(n / 2) * 1.5, aside: Math.ceil(n / 2) * (n % 2 ? 1.3 : -1.3), phase: i * 1.7 };
   });
   const sight = new THREE.Line3(), nearest = new THREE.Vector3();
@@ -654,7 +654,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     light.shadow.map = null;
   };
 
-  // ---------- Weer ----------
+  // ---------- Weather ----------
   const rain = buildRain();
   scene.add(rain);
   let weather: EventKind | null = null, wet = 0, hot = 0;
@@ -663,7 +663,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
   const updateWeather = (time: number, dt: number, camera: THREE.Camera) => {
     const ease = 1 - Math.exp(-0.9 * dt);
     wet += ((weather === 'storm' ? 1 : 0) - wet) * ease;
-    hot += ((weather === 'hitte' ? 1 : 0) - hot) * ease;
+    hot += ((weather === 'heat' ? 1 : 0) - hot) * ease;
     fog.color.copy(calm.fog).lerp(mix.set('#8d9ca7'), wet).lerp(mix.set('#f3dfb4'), hot * 0.8);
     fog.near = 55 - wet * 35 - hot * 20;
     fog.far = 190 - wet * 90;
@@ -686,7 +686,7 @@ export function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     wind.value = time % 3600;
     sky.position.copy(camera.position);
 
-    // Schaduw volgt de speler in hele stappen, anders trilt de rand.
+    // The shadow follows the player in whole steps, otherwise its edge shimmers.
     const sx = Math.round(focus.x), sz = Math.round(focus.z);
     light.target.position.set(sx, 0, sz);
     light.position.set(sx, 0, sz).addScaledVector(toSun, 60);

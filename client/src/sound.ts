@@ -1,10 +1,10 @@
-// Alle geluiden worden ter plekke gemaakt met de browser; er zijn geen geluidsbestanden.
+// All sounds are generated on the spot by the browser; there are no sound files.
 import * as THREE from 'three';
 
 const HEARING = 40, VOLUME = 0.9;
 
 export class Sound {
-  muted = localStorage.getItem('geluid') === 'uit';
+  muted = (localStorage.getItem('sound') ?? (localStorage.getItem('geluid') === 'uit' ? 'off' : 'on')) === 'off';
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private noise!: AudioBuffer;
@@ -14,7 +14,7 @@ export class Sound {
   private readyAt = new Map<string, number>();
 
   constructor() {
-    try { this.ctx = new AudioContext(); } catch { return; } // zonder geluidskaart speel je gewoon stil
+    try { this.ctx = new AudioContext(); } catch { return; } // without a sound card you simply play in silence
     const { ctx } = this;
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : VOLUME;
@@ -23,7 +23,7 @@ export class Sound {
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    // Browsers staan geluid pas toe na een klik of toets.
+    // Browsers only allow sound after a click or key press.
     const wake = () => { if (ctx.state === 'suspended') void ctx.resume(); };
     wake();
     addEventListener('pointerdown', wake);
@@ -32,12 +32,12 @@ export class Sound {
 
   toggle() {
     this.muted = !this.muted;
-    localStorage.setItem('geluid', this.muted ? 'uit' : 'aan');
+    localStorage.setItem('sound', this.muted ? 'off' : 'on');
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : VOLUME, this.ctx.currentTime, 0.03);
     return this.muted;
   }
 
-  /** Elk beeldje: waar je oren zijn, en af en toe een vogeltje. */
+  /** Every frame: where your ears are, and now and then a bird. */
   update(t: number, camera: THREE.Camera) {
     this.ear.copy(camera.position);
     this.right.setFromMatrixColumn(camera.matrixWorld, 0);
@@ -47,7 +47,7 @@ export class Sound {
     for (let i = 0; i < n; i++) this.tone(f, f * (1.15 + Math.random() * 0.25), 0.07, 0.035, { delay: i * 0.11, pan: Math.sin(t * 7) * 0.8 });
   }
 
-  /** Eén keer per `gap` seconden, anders wordt het een brij. */
+  /** Once per `gap` seconds, otherwise it turns to mush. */
   private once(key: string, gap: number) {
     const t = performance.now() / 1000;
     if (t < (this.readyAt.get(key) ?? 0)) return false;
@@ -98,10 +98,10 @@ export class Sound {
   }
 
   soap(who: number, at?: THREE.Vector3) {
-    if (this.once(`sop${who}`, 0.13)) this.hiss(900 + Math.random() * 500, 1500, 0.16, 0.16, { at, q: 0.8 });
+    if (this.once(`soap${who}`, 0.13)) this.hiss(900 + Math.random() * 500, 1500, 0.16, 0.16, { at, q: 0.8 });
   }
   squeak(who: number, at?: THREE.Vector3) {
-    if (!this.once(`piep${who}`, 0.17)) return;
+    if (!this.once(`squeak${who}`, 0.17)) return;
     const f = 950 + Math.random() * 500;
     this.tone(f, f * (1.2 + Math.random() * 0.5), 0.17, 0.045, { at, type: 'triangle' });
     this.hiss(2600, 3400, 0.15, 0.05, { at, q: 3 });
@@ -143,14 +143,14 @@ export class Sound {
   swish(at?: THREE.Vector3) { this.hiss(600, 1900, 0.2, 0.2, { at, q: 1.4 }); }
   private high = false;
   siren(at: THREE.Vector3) {
-    if (!this.once('sirene', 0.62)) return;
+    if (!this.once('siren', 0.62)) return;
     const f = (this.high = !this.high) ? 470 : 352;
     this.tone(f, f * 1.001, 0.6, 0.3, { at: at.clone(), type: 'triangle' });
     this.tone(f * 2, f * 2.002, 0.6, 0.06, { at: at.clone(), type: 'square' });
   }
-  /** Regen en windvlagen, zolang het stormt. */
+  /** Rain and gusts of wind, for as long as the storm lasts. */
   storm() {
-    if (this.once('regen', 0.45)) this.hiss(3200, 2900, 0.8, 0.07, { q: 0.4 });
+    if (this.once('rain', 0.45)) this.hiss(3200, 2900, 0.8, 0.07, { q: 0.4 });
     if (this.once('wind', 1.9)) { const f = 260 + Math.random() * 160; this.hiss(f, f * 2.2, 1.3, 0.3, { q: 2.5, pan: Math.random() - 0.5 }); this.hiss(f * 2.2, f, 1.4, 0.24, { q: 2.5, delay: 1.1 }); }
   }
   coins(gain: boolean) {

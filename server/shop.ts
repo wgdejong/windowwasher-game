@@ -1,4 +1,4 @@
-// De gezamenlijke kas, de spullen van het bedrijf en ieders hoeden. Blijft bewaard tussen de rondes en na een herstart.
+// The shared cash, the company's gear and everyone's hats. Kept between rounds and after a restart.
 import { BUCKET_BIGGER, HATS, NO_GEAR, UPGRADES, type Levels } from '../shared/gear.ts';
 import { waterAt } from '../shared/street.ts';
 import { BUCKET_CELLS } from '../shared/wash.ts';
@@ -9,7 +9,7 @@ export interface ShopData { money: number; levels: Levels; hats: [name: string, 
 export class Shop {
   money = 0;
   levels: Levels = { ...NO_GEAR };
-  /** Per spelersnaam. */
+  /** Per player name. */
   private hats = new Map<string, { owned: number[]; wearing: number }>();
   onChange: () => void = () => {};
   private room: Room;
@@ -22,7 +22,7 @@ export class Shop {
     for (const [name, owned, wearing] of d.hats ?? []) this.hats.set(name, { owned: owned.filter((h) => HATS[h]), wearing: HATS[wearing] ? wearing : 0 });
   }
 
-  get bucket() { return BUCKET_CELLS * BUCKET_BIGGER[this.levels.emmer]!; }
+  get bucket() { return BUCKET_CELLS * BUCKET_BIGGER[this.levels.bucket]!; }
   hatOf(name: string) { return this.hats.get(name)?.wearing ?? 0; }
   owned(name: string) { return this.hats.get(name)?.owned ?? []; }
   msg() { return { t: 'shop' as const, money: this.money, levels: { ...this.levels } }; }
@@ -35,7 +35,7 @@ export class Shop {
   private pay(p: Player, price: number, what: string) {
     if (this.money < price) return false;
     this.money -= price;
-    this.room.onEvent(`${p.name} koopt: ${what} (€ ${price})`);
+    this.room.onEvent(`${p.name} buys: ${what} (€ ${price})`);
     return true;
   }
   private at(p: Player) { return !p.state.held && waterAt(p.state.x, p.state.z, 1) === 'van'; }
@@ -46,7 +46,7 @@ export class Shop {
     const price = u.prices[this.levels[u.id]];
     if (price === undefined || !this.pay(p, price, u.name)) return;
     this.levels[u.id]++;
-    for (const o of this.room.players.values()) o.state.shoes = this.levels.schoenen;
+    for (const o of this.room.players.values()) o.state.shoes = this.levels.shoes;
     if (u.id === 'ladder') this.room.addLadder();
     this.changed();
   }

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Admin</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/src/admin.css">
+</head>
+<body>
+  <main>
+    <form id="login" hidden>
+      <h1>Admin</h1>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required maxlength="200">
+      <button>Log in</button>
+    </form>
+
+    <div id="panel" hidden>
+      <header>
+        <h1>Windowwasher admin</h1>
+        <button id="logout" type="button" class="quiet">Log out</button>
+      </header>
+      <p id="health"></p>
+
+      <h2>Round</h2>
+      <p id="round"></p>
+      <div class="row">
+        <button id="round-start" type="button">Start round</button>
+        <button id="round-stop" type="button" class="danger">Stop round</button>
+      </div>
+      <form id="settings">
+        <div class="fields">
+          <div><label for="minutes">Round time (minutes)</label><input id="minutes" type="number" min="1" max="30" required></div>
+          <div><label for="dirt">Amount of dirt</label><select id="dirt"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option></select></div>
+          <div><label for="mishaps">Mishaps and surprises</label><select id="mishaps"><option value="on">On</option><option value="off">Off</option></select></div>
+          <div><label for="bots">Computer players</label><select id="bots"><option value="0">None</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
+          <button>Save</button>
+        </div>
+        <p class="hint">Time and dirt apply from the next round, the rest right away. Computer players help for as long as someone is online, and make room when the game fills up. More players automatically means more dirty windows.</p>
+      </form>
+
+      <h2>Address for friends</h2>
+      <form id="address-form">
+        <label for="address">Internet address of your PC</label>
+        <div class="row">
+          <input id="address" maxlength="200" autocomplete="off" spellcheck="false" placeholder="84.1.2.3:3000">
+          <button>Save</button>
+        </div>
+        <p class="hint">Used in the links below. Has your internet address changed? Update it here and share the links again; the old links do not expire, but still point to the previous address.</p>
+      </form>
+
+      <h2>Players</h2>
+      <form id="add">
+        <label for="name">Name of your friend</label>
+        <div class="row">
+          <input id="name" required maxlength="20" autocomplete="off">
+          <button>Create link</button>
+        </div>
+      </form>
+      <p class="hint">Each player's link stays listed below, so you can always share it again. "New link" makes the old one stop working.</p>
+      <ul id="friends"></ul>
+      <p id="empty">No players yet. Create a link above for yourself and for your friends.</p>
+
+      <h2>Latest messages</h2>
+      <ol id="log"></ol>
+    </div>
+    <p id="error" role="alert" hidden></p>
+  </main>
+  <script type="module" src="/src/admin.ts"></script>
+</body>
+</html>

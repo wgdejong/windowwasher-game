@@ -1,4 +1,4 @@
-// Stenen, kapotte ruiten, de politieauto met agent en de cel: hoe het eruitziet. De server bepaalt wat er gebeurt.
+// Stones, broken panes, the police car with its officer, and the cell: how it all looks. The server decides what happens.
 import * as THREE from 'three';
 import { angleDelta } from '../../shared/movement.ts';
 import type { Spot } from '../../shared/protocol.ts';
@@ -9,7 +9,7 @@ import type { Sound } from './sound.ts';
 import { buildStationSigns, textPlane } from './station.ts';
 import { paneToWorld, type Sparks } from './washing.ts';
 
-/** Barsten rond een gat met scherpe randen. */
+/** Cracks around a hole with sharp edges. */
 function crackedGlass(w: number, u: number, v: number) {
   const p = panes[w]!, SCALE = 180, canvas = document.createElement('canvas');
   canvas.width = p.w * SCALE;
@@ -58,7 +58,7 @@ function crackedGlass(w: number, u: number, v: number) {
   return mesh;
 }
 
-/** Strepen, letters en zwaailicht op de gewone auto. */
+/** Stripes, lettering and a beacon on the ordinary car. */
 function dressCar(car: THREE.Group) {
   for (const s of [1, -1]) {
     for (const [c, x] of [['#1c4fb0', -1.15], ['#f0642c', -0.9], ['#1c4fb0', 0.95], ['#f0642c', 1.2]] as const) {
@@ -67,7 +67,7 @@ function dressCar(car: THREE.Group) {
       stripe.position.set(x, 0.62, s * 0.882);
       car.add(stripe);
     }
-    const text = textPlane('POLITIE', 1.3, 0.3, '#1c3f94', null);
+    const text = textPlane('POLICE', 1.3, 0.3, '#1c3f94', null);
     text.position.set(0.02, 0.62, s * 0.885);
     if (s < 0) text.rotation.y = Math.PI;
     car.add(text);
@@ -84,7 +84,7 @@ function dressCar(car: THREE.Group) {
   return lamps;
 }
 
-/** Muren zie je alleen van binnen, zodat de camera er altijd doorheen kan kijken. */
+/** Walls are only visible from the inside, so the camera can always see through them. */
 function buildJail() {
   const g = new THREE.Group(), R = JAIL.half + 0.6, H = 3.4;
   const mat = (color: string, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -103,22 +103,22 @@ function buildJail() {
     const strip = put(new THREE.PlaneGeometry(R * 2, 1.1), low, x * 0.998, 0.55, z * 0.998, ry);
     strip.castShadow = false;
   }
-  // Tralies aan de voorkant.
+  // Bars at the front.
   for (let x = -R; x <= R + 0.01; x += R / 6) put(new THREE.CylinderGeometry(0.04, 0.04, H, 12), steel, x, H / 2, R);
   for (const y of [0.1, H / 2, H - 0.05]) put(new THREE.BoxGeometry(R * 2, 0.09, 0.09), steel, 0, y, R);
-  // Raampje met tralies en buitenlucht.
+  // Small window with bars and the sky outside.
   put(new THREE.PlaneGeometry(1.1, 0.7), new THREE.MeshBasicMaterial({ color: '#9fdcff' }), 1, 2.4, -R + 0.01);
   for (const x of [0.6, 0.8, 1, 1.2, 1.4]) put(new THREE.CylinderGeometry(0.025, 0.025, 0.8, 8), steel, x, 2.4, -R + 0.05);
-  // Bed, emmer en een bordje.
+  // Bed, bucket and a sign.
   put(new THREE.BoxGeometry(0.85, 0.1, 2), wood, -R + 0.45, 0.5, -R + 1.05);
   put(new THREE.BoxGeometry(0.8, 0.16, 1.94), mat('#e8e4d8'), -R + 0.45, 0.62, -R + 1.05);
   put(new THREE.BoxGeometry(0.6, 0.14, 0.36), mat('#ffffff'), -R + 0.45, 0.75, -R + 0.35);
   for (const z of [0.15, 1.95]) put(new THREE.BoxGeometry(0.8, 0.5, 0.08), wood, -R + 0.45, 0.25, -R + z);
   put(new THREE.CylinderGeometry(0.22, 0.17, 0.36, 24), steel, R - 0.4, 0.18, -R + 0.45);
-  const sign = textPlane('Ramen zijn om te zemen', 2.3, 0.3, '#2b2320', '#f6c945');
+  const sign = textPlane('Windows are for washing', 2.3, 0.3, '#2b2320', '#f6c945');
   sign.position.set(-1.05, 2.75, -R + 0.02);
   g.add(sign);
-  // Turfstreepjes van eerdere glazenwassers.
+  // Tally marks left by earlier window washers.
   for (let i = 0; i < 14; i++) {
     const slash = i % 5 === 4;
     const m = put(new THREE.PlaneGeometry(0.022, slash ? 0.42 : 0.26), mat('#f4f4ee'), -0.9 + Math.floor(i / 5) * 0.42 + (slash ? 0.11 : (i % 5) * 0.075), 1.75, -R + 0.015);
@@ -157,7 +157,7 @@ export class PoliceView {
     this.lamps = dressCar(car);
     this.ring.renderOrder = 5;
     this.group.visible = this.cop.root.visible = this.ring.visible = false;
-    // Het licht blijft altijd in de scène staan: erbij en eraf zetten geeft een hapering.
+    // The light always stays in the scene: adding and removing it causes a hitch.
     scene.add(car, this.glow, this.cop.root, this.ring, buildJail());
     this.door = buildStationSigns(scene);
     this.door(0);
@@ -201,7 +201,7 @@ export class PoliceView {
     mesh.geometry.dispose();
     (mesh.material as THREE.Material).dispose();
   }
-  /** De spons van deze speler heeft onderweg iemand geraakt. */
+  /** This player's sponge hit someone on the way. */
   splat(by: number, at: THREE.Vector3) {
     const hit = this.flying.find((o) => o.sponge && o.by === by);
     if (hit) { this.drop(hit.mesh); this.flying = this.flying.filter((o) => o !== hit); }
@@ -213,7 +213,7 @@ export class PoliceView {
     this.sound.splat(at);
   }
 
-  /** Kringetje op de plek waar je steen terechtkomt; rood als daar een ruit zit. */
+  /** Ring at the spot where your stone will land; red when there is a pane there. */
   aim(f: Flight | null, camera: THREE.Camera, sponge = false) {
     this.ring.visible = !!f;
     if (!f) return;
@@ -241,7 +241,7 @@ export class PoliceView {
       return false;
     });
 
-    // De roldeur gaat omhoog als de auto erdoor moet.
+    // The roller door goes up when the car needs to pass.
     const near = this.group.visible && Math.hypot(this.car.x - GARAGE.x, this.car.z - GARAGE.z) < 13;
     this.open = Math.max(0, Math.min(1, this.open + (near ? 2.6 : -1.3) * dt));
     this.door(this.open);

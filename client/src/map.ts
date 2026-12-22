@@ -1,4 +1,4 @@
-// Kaartje linksboven: het rondje, wie waar loopt en welke huizen nog vieze ramen hebben. Boven is waar je bij de start naar kijkt.
+// Map in the top left: the loop, who is where and which houses still have dirty windows. Up is the direction you face at the start.
 import { COLORS } from '../../shared/protocol.ts';
 import { buildings, CENTER, EDGE, fountain, houses, HALF, ROAD_Z, STATION, turn, van } from '../../shared/street.ts';
 
@@ -24,7 +24,7 @@ function dot(x: number, z: number, r: number, color: string) {
 
 export interface MapPlayer { x: number; z: number; yaw: number; color: number; me: boolean }
 
-/** `dirty` zijn de huisnummers (vanaf 0) waar nog werk is, `rush` het huis van de spoedklus. */
+/** `dirty` holds the house numbers (from 0) that still need work, `rush` the house of the rush job. */
 export function drawMap(players: MapPlayer[], dirty: Set<number>, rush: number, police: { x: number; z: number } | null, blink: boolean) {
   g.clearRect(0, 0, SIZE, SIZE);
   box(CENTER.x - EDGE, CENTER.x + EDGE, CENTER.z - EDGE, CENTER.z + EDGE, '#6fae4a');
@@ -52,7 +52,7 @@ export function drawMap(players: MapPlayer[], dirty: Set<number>, rush: number, 
   for (const p of players) if (!p.me) dot(p.x, p.z, 3.5, COLORS[p.color]!);
   for (const p of players) {
     if (!p.me) continue;
-    // Pijltje in de looprichting.
+    // Arrow in the walking direction.
     g.save();
     g.translate(px(p.x), pz(p.z));
     g.rotate(-p.yaw);

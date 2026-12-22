@@ -1,4 +1,4 @@
-// Materialen met berekende texturen: baksteen, dakpannen, asfalt, tegels, gras en hout. Er worden geen plaatjes gedownload.
+// Materials with computed textures: brick, roof tiles, asphalt, paving, grass and wood. No images are downloaded.
 import * as THREE from 'three';
 
 const hash = (x: number, y: number, s = 0) => {
@@ -9,17 +9,17 @@ const hash = (x: number, y: number, s = 0) => {
 const ease = (t: number) => t * t * (3 - 2 * t);
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
-/** Vloeiende ruis die naadloos herhaalt: `n` golven over de hele textuur. */
+/** Smooth noise that repeats seamlessly: `n` waves across the texture. */
 function wave(u: number, v: number, n: number, seed: number) {
   const x = u * n, y = v * n, x0 = Math.floor(x), y0 = Math.floor(y), tx = ease(x - x0), ty = ease(y - y0);
   const at = (i: number, j: number) => hash((x0 + i) % n, (y0 + j) % n, seed);
   return (at(0, 0) * (1 - tx) + at(1, 0) * tx) * (1 - ty) + (at(0, 1) * (1 - tx) + at(1, 1) * tx) * ty;
 }
 
-/** Hoogte en kleur (0..1) op een plek in de textuur. */
+/** Height and colour (0..1) at a spot in the texture. */
 type Sample = [height: number, r: number, g: number, b: number];
 
-/** Maakt een kleurtextuur met bijpassend reliëf. `metres` is de maat in de wereld. */
+/** Creates a colour texture with a matching bump map. `metres` is its size in the world. */
 function surface(size: number, metres: number, relief: number, fn: (u: number, v: number) => Sample, roughness: number) {
   const color = new Uint8Array(size * size * 4), normal = new Uint8Array(size * size * 4), height = new Float32Array(size * size);
   for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
@@ -49,11 +49,11 @@ function surface(size: number, metres: number, relief: number, fn: (u: number, v
 
 const grey = (h: number, c: number): Sample => [h, c, c, c];
 
-/** Afstand tot de rand van een vakje, als 0 (in de voeg) tot 1 (op de steen). */
+/** Distance to the edge of a cell, from 0 (in the joint) to 1 (on the stone). */
 const joint = (fx: number, fy: number, wx: number, wy: number) =>
   ease(clamp(Math.min(fx, 1 - fx) / wx)) * ease(clamp(Math.min(fy, 1 - fy) / wy));
 
-/** Achter het glas: vier verschillende kamers, met een vleugje weerspiegelde lucht. */
+/** Behind the glass: four different rooms, with a hint of reflected sky. */
 function rooms() {
   const S = 512, canvas = document.createElement('canvas');
   canvas.width = canvas.height = S * 2;
@@ -69,7 +69,7 @@ function rooms() {
     wall.addColorStop(1, '#5f6f76');
     c.fillStyle = wall;
     c.fillRect(0, 0, S, S);
-    // Schilderij en lamp
+    // Painting and lamp
     c.fillStyle = '#8b7458';
     c.fillRect(290, 120, 90, 110);
     c.fillStyle = '#b9c9c0';
@@ -78,7 +78,7 @@ function rooms() {
     c.beginPath();
     c.moveTo(175, 0); c.lineTo(180, 90); c.lineTo(140, 150); c.lineTo(220, 150); c.lineTo(184, 90);
     c.fill();
-    // Plant op de vensterbank
+    // Plant on the windowsill
     c.fillStyle = '#4f8a56';
     for (let k = -3; k <= 3; k++) {
       c.beginPath();
@@ -87,7 +87,7 @@ function rooms() {
     }
     c.fillStyle = '#c0714a';
     c.fillRect(296, 430, 68, 82);
-    // Gordijnen met plooien
+    // Curtains with folds
     for (const side of [0, 1]) for (let k = 0; k < 6; k++) {
       c.fillStyle = curtain;
       c.globalAlpha = 1;
@@ -96,7 +96,7 @@ function rooms() {
       c.globalAlpha = 0.12 + (k % 2) * 0.14;
       c.fillRect(side ? S - 18 * (k + 1) : 18 * k, 0, 18.5, S);
     }
-    // Weerspiegeling van de lucht
+    // Reflection of the sky
     c.globalAlpha = 1;
     const sky = c.createLinearGradient(0, 0, S, S);
     sky.addColorStop(0, 'rgba(190,226,246,.72)');

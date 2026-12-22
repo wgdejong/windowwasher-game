@@ -1,5 +1,5 @@
-// Het poppetje: een bolle glazenwasser met pet, snor en rollende ogen. Kijkt standaard naar +z.
-// Per gewricht worden alle vormen met hetzelfde materiaal samengevoegd; de kleuren zitten in de hoekpunten.
+// The character: a round window washer with a cap, a moustache and rolling eyes. Faces +z by default.
+// Per joint, all shapes with the same material are merged; the colours are stored in the vertices.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -14,7 +14,7 @@ type V3 = [number, number, number];
 type Paint = string | ((x: number, y: number, z: number, c: THREE.Color) => THREE.Color);
 type Mat = 'cloth' | 'skin' | 'hair' | 'soft' | 'gloss' | 'metal';
 
-/** Fijn geweven stof, als reliëf. */
+/** Finely woven cloth, as a bump map. */
 function weave() {
   const S = 64, canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
@@ -39,7 +39,7 @@ const materials = () => shared ??= {
   metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.8 }),
 };
 
-/** Oogbol met iris en pupil; de iris zit aan de voorkant (+z). */
+/** Eyeball with iris and pupil; the iris is at the front (+z). */
 const eyes = new Map<string, THREE.MeshStandardMaterial>();
 function eyeMaterial(iris: string) {
   let m = eyes.get(iris);
@@ -64,7 +64,7 @@ function eyeMaterial(iris: string) {
   return m;
 }
 
-/** Verzamelt de vormen van één gewricht. */
+/** Collects the shapes of one joint. */
 class Part {
   private lists = new Map<Mat, THREE.BufferGeometry[]>();
   add(mat: Mat, geo: THREE.BufferGeometry, paint: Paint, at: V3 = [0, 0, 0], turn: V3 = [0, 0, 0], weaveSize = 9) {
@@ -104,7 +104,7 @@ const tube = (points: V3[], r: number | ((t: number) => number), closed = false,
   return g;
 };
 
-/** De romp: straal per hoogte, met een buikje aan de voorkant. */
+/** The torso: radius per height, with a little belly at the front. */
 const TORSO: [number, number][] = [[0.5, 0.17], [0.54, 0.27], [0.62, 0.335], [0.72, 0.362], [0.84, 0.368], [0.96, 0.35], [1.08, 0.316], [1.18, 0.27], [1.26, 0.2], [1.32, 0.12], [1.35, 0.02]];
 function torsoAt(phi: number, y: number, off = 0): V3 {
   let i = 0;
@@ -113,14 +113,14 @@ function torsoAt(phi: number, y: number, off = 0): V3 {
   const r = r0 + (r1 - r0) * k + off, belly = 0.075 * Math.exp(-(((y - 0.8) / 0.2) ** 2)) * Math.max(0, Math.cos(phi));
   return [r * Math.sin(phi), y, r * Math.cos(phi) * 0.94 + belly];
 }
-/** Een lap stof die strak om de romp ligt. */
+/** A piece of cloth that fits tightly around the torso. */
 function patch(phi0: number, phi1: number, y0: number, y1: number, off: number, nx = 20, ny = 14) {
   const g = new THREE.PlaneGeometry(1, 1, nx, ny), pos = g.attributes.position!;
   for (let i = 0; i < pos.count; i++) pos.setXYZ(i, ...torsoAt(phi0 + (phi1 - phi0) * (pos.getX(i) + 0.5), y0 + (y1 - y0) * (pos.getY(i) + 0.5), off));
   g.computeVertexNormals();
   return g;
 }
-/** Een gebogen klep aan een pet. */
+/** The curved peak of a cap. */
 function visor(r: number, reach: number, y: number, drop: number) {
   const g = new THREE.BoxGeometry(1, 1, 1, 18, 1, 6), pos = g.attributes.position!;
   for (let i = 0; i < pos.count; i++) {
@@ -130,7 +130,7 @@ function visor(r: number, reach: number, y: number, drop: number) {
   g.computeVertexNormals();
   return g;
 }
-/** Een vast getal per naam, zodat iemand er elke keer hetzelfde uitziet. */
+/** A fixed number per name, so someone looks the same every time. */
 export const lookOf = (name: string) => [...name].reduce((h, c) => Math.imul(h ^ c.codePointAt(0)!, 16777619) >>> 0, 2166136261);
 
 export class Figure {
@@ -151,7 +151,7 @@ export class Figure {
   private fall = 0;
   private pushing = 0;
   private time = Math.random() * 10;
-  /** De agent heeft geen emmer. */
+  /** The officer has no bucket. */
   private water?: THREE.Mesh;
   private rock!: THREE.Mesh;
   private scrub = 0;
@@ -166,18 +166,18 @@ export class Figure {
     const at = (g: THREE.Group, x: number, y: number, z: number, parent: THREE.Object3D) => { g.position.set(x, y, z); parent.add(g); return g; };
 
     this.root.add(this.body);
-    // Klein verschil in postuur.
+    // Small differences in build.
     const wide = cop ? 1.04 : 0.95 + (look >>> 8) % 5 * 0.03;
     this.body.scale.set(wide, 1, wide);
     const torso = new Part(), P = Math.PI;
 
-    // ---------- Romp ----------
+    // ---------- Torso ----------
     torso.add('cloth', patch(-P, P, 0.95, 1.35, 0, 40, 12), shirt);
     torso.add('cloth', patch(-P, P, 0.5, 1.0, 0.012, 40, 14), cloth);
     const rim = (y: number, off: number, r: number, mat: Mat, c: string) => torso.add(mat, tube(Array.from({ length: 16 }, (_, i) => torsoAt(i / 16 * P * 2, y, off)), r, true, 48, 8), c);
     torso.add(flesh, new THREE.CylinderGeometry(0.1, 0.12, 0.16, 20), skin, [0, 1.37, 0]);
     if (cop) {
-      // Uniform: overhemd met das, insigne, knopen en een koppel met spullen.
+      // Uniform: shirt with tie, badge, buttons and a duty belt.
       torso.add('cloth', patch(-0.13, 0.13, 0.98, 1.26, 0.014, 4, 8), '#16264d');
       torso.add('gloss', new THREE.CylinderGeometry(0.052, 0.04, 0.02, 6).rotateX(P / 2), yellow, torsoAt(0.55, 1.12, 0.015), [-0.35, 0.55, 0]);
       for (const s of [1, -1]) torso.add('soft', new RoundedBoxGeometry(0.17, 0.03, 0.13, 2, 0.012), '#16264d', [s * 0.25, 1.25, 0], [0, 0, -s * 0.55]);
@@ -186,7 +186,7 @@ export class Figure {
       torso.add('soft', new RoundedBoxGeometry(0.1, 0.14, 0.07, 2, 0.02), '#17191c', torsoAt(1.2, 0.7, 0.05), [0, 1.2, 0]);
       torso.add('soft', new THREE.CapsuleGeometry(0.024, 0.26, 4, 10), '#17191c', torsoAt(-1.4, 0.6, 0.06), [0.15, 0, 0]);
     } else {
-      // Tuinbroek met borststuk, stiksels, zak, bretels met gespen en een gereedschapsriem.
+      // Dungarees with bib, stitching, pocket, braces with buckles and a tool belt.
       const bib = 0.5, stitch = shade(cloth, 1.7);
       torso.add('cloth', patch(-bib, bib, 0.96, 1.2, 0.02, 12, 6), cloth);
       torso.add('cloth', tube([torsoAt(-bib, 0.98, 0.02), torsoAt(-bib, 1.18, 0.02), torsoAt(-0.3, 1.205, 0.02), torsoAt(0.3, 1.205, 0.02), torsoAt(bib, 1.18, 0.02), torsoAt(bib, 0.98, 0.02)], 0.013, false, 40, 6), seam);
@@ -201,27 +201,27 @@ export class Figure {
       }
       rim(0.72, 0.022, 0.03, 'soft', '#5a3b26');
       torso.add('metal', new RoundedBoxGeometry(0.11, 0.085, 0.03, 2, 0.01), '#e2b04a', torsoAt(0, 0.72, 0.05));
-      // Heuptas met spons aan de ene kant, sproeifles aan de andere.
+      // Hip pouch with a sponge on one side, a spray bottle on the other.
       torso.add('soft', new RoundedBoxGeometry(0.17, 0.17, 0.09, 3, 0.03), '#7a5234', torsoAt(-1.25, 0.66, 0.06), [0, -1.25, 0]);
       torso.add('cloth', new RoundedBoxGeometry(0.13, 0.12, 0.06, 3, 0.02), yellow, torsoAt(-1.25, 0.76, 0.065), [0.1, -1.25, 0.15], 2);
       torso.add('gloss', new THREE.CylinderGeometry(0.045, 0.05, 0.15, 16), '#4fb4e8', torsoAt(1.95, 0.67, 0.065));
       torso.add('soft', new RoundedBoxGeometry(0.05, 0.05, 0.11, 2, 0.015), '#f4f0e6', torsoAt(1.95, 0.79, 0.07), [0, 1.95, 0]);
-      // Trekker op de rug.
+      // Squeegee on the back.
       torso.add('soft', new THREE.CapsuleGeometry(0.022, 0.72, 4, 12), '#8a5a34', [0, 1.05, -0.42], [0, 0, 0.5]);
       torso.add('metal', new RoundedBoxGeometry(0.5, 0.05, 0.05, 3, 0.02), '#d3d9dd', [-0.19, 1.4, -0.42], [0, 0, 0.5]);
       torso.add('soft', new RoundedBoxGeometry(0.54, 0.035, 0.022, 2, 0.01), dark, [-0.205, 1.435, -0.42], [0, 0, 0.5]);
     }
-    // Kraagje.
+    // Collar.
     for (const s of [1, -1]) torso.add('cloth', new RoundedBoxGeometry(0.13, 0.025, 0.085, 2, 0.011), shade(shirt, 0.97), [s * 0.075, 1.325, 0.1], [0.75, s * 0.35, -s * 0.3]);
     torso.add('cloth', new THREE.TorusGeometry(0.115, 0.024, 8, 28).rotateX(P / 2), shade(shirt, 0.97), [0, 1.335, 0]);
     torso.build(this.body);
 
-    // ---------- Hoofd ----------
+    // ---------- Head ----------
     at(this.head, 0, 1.42, 0, this.body);
     const face = new Part(), blush = new THREE.Color(bot ? skin : '#e2604c'), beard = new THREE.Color(hair), base = new THREE.Color(skin);
     const near = (x: number, y: number, z: number, a: number, b: number, c: number, r: number) => Math.exp(-((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2) / (r * r));
     const skull = ball(0.29, 1, 1.02, 0.98, 44), sp = skull.attributes.position!;
-    // Bolle wangen en een iets smaller voorhoofd.
+    // Chubby cheeks and a slightly narrower forehead.
     for (let i = 0; i < sp.count; i++) { const y = sp.getY(i), k = 1 + 0.07 * Math.exp(-(((y + 0.09) / 0.12) ** 2)) - 0.04 * Math.max(0, y / 0.29); sp.setXYZ(i, sp.getX(i) * k, y, sp.getZ(i) * k); }
     skull.computeVertexNormals();
     face.add(flesh, skull, (x, y, z, c) => c.copy(base).lerp(blush, 0.42 * near(Math.abs(x), y, z, 0.19, 0, 0.22, 0.085)).lerp(beard, bot ? 0 : 0.16 * Math.max(0, Math.min(1, (-0.03 - y) * 9)) * Math.max(0, Math.min(1, z * 5 + 0.4))), [0, 0.06, 0]);
@@ -232,9 +232,9 @@ export class Figure {
     const nose = 0.92 + (look >>> 12) % 4 * 0.09;
     face.add(bot ? 'gloss' : 'skin', ball(0.078 * nose, 1.05, 0.95, 1, 24), (_x, y, _z, c) => c.copy(base).lerp(blush, bot ? 0 : 0.5 + y), [0, 0.02, 0.32]);
     if (!bot) for (const s of [1, -1]) face.add('skin', ball(0.035 * nose, 1, 0.85, 1, 14), (_x, _y, _z, c) => c.copy(base).lerp(blush, 0.4), [s * 0.06 * nose, 0.002, 0.3]);
-    // Lachje onder de snor.
+    // A smile below the moustache.
     face.add('soft', tube([[-0.075, -0.115, 0.272], [0, -0.142, 0.283], [0.075, -0.115, 0.272]], (t) => 0.014 * Math.sin(Math.PI * (0.1 + t * 0.8)) + 0.002), '#6b2620');
-    // Snorren: krullend, borstelig, hangend, of met sikje.
+    // Moustaches: curly, bushy, drooping, or with a goatee.
     const style = cop ? 1 : (look >>> 16) % 4;
     for (const s of [1, -1]) {
       if (style === 0) face.add('hair', tube([[0, -0.062, 0.318], [s * 0.08, -0.085, 0.31], [s * 0.17, -0.085, 0.272], [s * 0.235, -0.03, 0.235], [s * 0.215, 0.02, 0.25]], (t) => 0.046 * (1 - t) ** 0.7 + 0.006), hair);
@@ -243,7 +243,7 @@ export class Figure {
       else face.add('hair', tube([[0, -0.066, 0.316], [s * 0.07, -0.078, 0.31], [s * 0.15, -0.062, 0.275]], (t) => 0.026 * (1 - t) ** 0.5 + 0.004), hair);
     }
     if (style === 3) face.add('hair', ball(0.052, 1, 1.25, 0.75, 16), hair, [0, -0.215, 0.205]);
-    // Haar onder de pet uit, met bakkebaarden.
+    // Hair sticking out from under the cap, with sideburns.
     if (!bot) {
       face.add('hair', new THREE.SphereGeometry(0.306, 32, 14, P - 0.12, P + 0.24, 0.9, 0.92), hair, [0, 0.07, -0.006]);
       for (const s of [1, -1]) face.add('hair', new THREE.CapsuleGeometry(0.026, 0.07, 4, 10), hair, [s * 0.278, 0.13, 0.085], [0.1, 0, -s * 0.1]);
@@ -255,7 +255,7 @@ export class Figure {
       }
     }
     if (cop) {
-      // Platte politiepet.
+      // Flat police cap.
       const cap = new THREE.LatheGeometry([[0.3, 0.2], [0.306, 0.3], [0.33, 0.33], [0.4, 0.42], [0.395, 0.45], [0.3, 0.47], [0, 0.49]].map(([r, y]) => new THREE.Vector2(r, y)), 44);
       cap.computeVertexNormals();
       face.add('cloth', cap, (_x, y, _z, c) => c.set(y < 0.31 ? '#16264d' : cloth), [0, 0, 0], [0.06, 0, 0]);
@@ -263,7 +263,7 @@ export class Figure {
       face.add('metal', tube([[-0.24, 0.255, 0.2], [0, 0.245, 0.325], [0.24, 0.255, 0.2]], 0.011), '#e2b04a');
       face.add('metal', new THREE.CylinderGeometry(0.06, 0.05, 0.02, 8).rotateX(P / 2), '#f3c033', [0, 0.345, 0.335], [-0.5, 0, 0]);
     } else {
-      // Pet met zes banen, een knoopje, een gebogen klep en een druppel erop.
+      // Cap with six panels, a button, a curved peak and a water drop on it.
       const dome = new THREE.SphereGeometry(0.312, 60, 22, 0, P * 2, 0, P / 2), dp = dome.attributes.position!;
       for (let i = 0; i < dp.count; i++) { const a = Math.atan2(dp.getX(i), dp.getZ(i)), k = 1 - 0.022 * Math.abs(Math.cos(a * 3)) ** 24; dp.setXYZ(i, dp.getX(i) * k, dp.getY(i) * k, dp.getZ(i) * k); }
       dome.computeVertexNormals();
@@ -283,7 +283,7 @@ export class Figure {
       lamp.position.y = 0.84;
       this.head.add(lamp);
     } else if (!cop && (look >>> 24) % 4 === 0) {
-      // Een rond brilletje.
+      // Round glasses.
       for (const s of [1, -1]) {
         face.add('metal', new THREE.TorusGeometry(0.098, 0.009, 8, 32), '#e2b04a', [s * 0.112, 0.14, 0.335]);
         face.add('metal', tube([[s * 0.208, 0.15, 0.33], [s * 0.285, 0.14, 0.2], [s * 0.31, 0.11, 0]], 0.007, false, 14, 6), '#e2b04a');
@@ -296,7 +296,7 @@ export class Figure {
       ballMesh.position.set(s * 0.112, 0.145, 0.215);
       this.head.add(ballMesh);
       this.eyeballs.push(ballMesh);
-      // Vast lichtpuntje, daar gaat een oog van leven.
+      // A fixed glint of light brings the eye to life.
       const glint = new THREE.Mesh(ball(0.014, 1, 1, 0.5, 10), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
       glint.position.set(s * 0.112 + 0.032, 0.187, 0.31);
       this.head.add(glint);
@@ -304,19 +304,19 @@ export class Figure {
       new Part().add(flesh, new THREE.SphereGeometry(0.1115, 28, 12, 0, P * 2, 0, P / 2), lidPaint).build(lid);
       this.lids.push(lid);
     }
-    // Bij de agent zitten de wenkbrauwen onder de pet.
+    // The officer's eyebrows are hidden under the cap.
     const brow = new Part();
     if (!cop) for (const s of [1, -1]) brow.add('hair', tube([[s * 0.045, 0.262, 0.322], [s * 0.12, 0.284, 0.318], [s * 0.2, 0.256, 0.275]], (t) => 0.021 * Math.sin(P * (0.22 + t * 0.7))), hair);
     brow.build(this.brows);
     this.head.add(this.brows);
 
-    // ---------- Benen en armen ----------
+    // ---------- Legs and arms ----------
     for (const s of [1, -1]) {
       const leg = at(new THREE.Group(), s * 0.165, 0.56, 0, this.body), knee = at(new THREE.Group(), 0, -0.2, 0, leg);
       new Part().add('cloth', new THREE.CapsuleGeometry(0.135, 0.14, 8, 24), cloth, [0, -0.08, 0]).build(leg);
       const shin = new Part().add('cloth', new THREE.CapsuleGeometry(0.122, 0.08, 8, 24), cloth, [0, -0.04, 0]);
       shin.add('cloth', new THREE.TorusGeometry(0.112, 0.03, 10, 28).rotateX(P / 2), seam, [0, -0.135, 0]);
-      if (!cop) shin.add('cloth', new RoundedBoxGeometry(0.15, 0.13, 0.03, 3, 0.012), shade(cloth, 0.8), [0, 0.02, 0.115], [-0.05, 0, 0], 2); // kniestuk
+      if (!cop) shin.add('cloth', new RoundedBoxGeometry(0.15, 0.13, 0.03, 3, 0.012), shade(cloth, 0.8), [0, 0.02, 0.115], [-0.05, 0, 0], 2); // knee patch
       const boot = cop ? '#17191c' : '#3b3431', sole = cop ? '#2b2e31' : yellow;
       shin.add('gloss', new THREE.CylinderGeometry(0.098, 0.105, 0.14, 24), boot, [0, -0.21, 0]);
       shin.add('gloss', ball(0.115, 1, 0.8, 1.05, 24), boot, [0, -0.275, 0.0]);
@@ -332,7 +332,7 @@ export class Figure {
       upper.build(arm);
       const fore = new Part(), glove = cop || bot ? skin : yellow, hand: Mat = cop || bot ? flesh : 'gloss';
       fore.add(cop ? 'cloth' : flesh, new THREE.CapsuleGeometry(cop ? 0.09 : 0.076, 0.12, 8, 20), cop ? shirt : skin, [0, -0.07, 0]);
-      // Gele huishoudhandschoen met omgeslagen rand, vingers en duim.
+      // Yellow rubber glove with a turned-over cuff, fingers and a thumb.
       fore.add(cop ? 'cloth' : hand, new THREE.CylinderGeometry(0.09, 0.08, 0.075, 22), cop ? shade(shirt, 0.85) : shade(glove, 0.93), [0, -0.145, 0]);
       fore.add(hand, ball(0.088, 0.82, 1, 1, 22), glove, [0, -0.225, 0]);
       for (const f of [-1, 0, 1]) fore.add(hand, new THREE.CapsuleGeometry(0.028, 0.055, 6, 12), glove, [-s * 0.018, -0.295 + Math.abs(f) * 0.008, f * 0.048], [f * -0.12, 0, -s * 0.35]);
@@ -348,7 +348,7 @@ export class Figure {
         elbow.add(this.rock);
       }
       if (s === 1 && !cop) {
-        // De emmer hangt aan de hengsel en blijft dus recht.
+        // The bucket hangs from its handle and so stays upright.
         const b = this.bucket = at(new THREE.Group(), 0.0, -0.285, 0, elbow), pail = new Part(), wall = [[0.115, -0.37], [0.125, -0.38], [0.165, -0.13], [0.176, -0.125], [0.176, -0.108], [0.162, -0.11], [0.12, -0.36], [0, -0.362]].map(([r, y]) => new THREE.Vector2(r, y));
         pail.add('gloss', new THREE.LatheGeometry(wall, 36), '#2f7fc4');
         pail.add('gloss', new THREE.CylinderGeometry(0.1535, 0.1475, 0.045, 36, 1, true), '#ffffff', [0, -0.235, 0]);
@@ -367,10 +367,10 @@ export class Figure {
 
   private hat = 0;
   private hatParts: THREE.Group | null = null;
-  /** Naamlabel boven de hoed houden. */
+  /** Keep the name label above the hat. */
   get top() { return this.hat ? 2.7 : 2.15; }
   private spinner: THREE.Object3D | null = null;
-  /** Hoed uit de winkel, bovenop de pet; zie HATS. */
+  /** Hat from the shop, on top of the cap; see HATS. */
   setHat(n: number) {
     if (n === this.hat) return;
     this.hat = n;
@@ -422,7 +422,7 @@ export class Figure {
   holdRock(on: boolean) { this.rock.visible = on; }
   emote(e: number) { this.emoteKind = e; this.emoteLeft = EMOTE_TIME; }
 
-  /** Over de gewone houding heen; loopt vloeiend in en uit. */
+  /** Layered over the normal pose; blends in and out smoothly. */
   private poseEmote(dt: number, busy: boolean) {
     this.emoteLeft = busy ? 0 : Math.max(0, this.emoteLeft - dt);
     this.body.rotation.y = 0;
@@ -452,7 +452,7 @@ export class Figure {
       this.legs[0]!.rotation.x += beat * 0.5 * k;
       this.legs[1]!.rotation.x -= beat * 0.5 * k;
     } else {
-      // Wijzen en schudden van het lachen.
+      // Pointing and shaking with laughter.
       pose(right, -1.55, -0.05);
       pose(left, -0.9, -0.35);
       this.body.rotation.x += (-0.18 + Math.sin(t * 22) * 0.06) * k;
@@ -476,7 +476,7 @@ export class Figure {
 
     const pace = Math.min(1, this.walk * 1.6), swing = Math.sin(this.stride) * pace;
     const flail = this.fall * Math.sin(this.time * 24), breath = Math.sin(this.time * 2.2);
-    // Omvallen: achterover, met trappelende armen en benen.
+    // Falling over: backwards, with arms and legs kicking.
     this.body.rotation.x = -this.fall * 1.5 + this.walk * 0.14;
     this.body.rotation.z = swing * 0.08;
     this.body.position.y = this.fall * 0.3 + Math.abs(Math.cos(this.stride)) * this.walk * 0.09;
@@ -495,22 +495,22 @@ export class Figure {
     [1, -1].forEach((s, i) => {
       const leg = this.legs[i]!, knee = this.knees[i]!, arm = this.arms[i]!, elbow = this.elbows[i]!;
       leg.rotation.x = airborne && !stunned ? s * 0.6 - 0.3 : s * swing * 0.8 - pace * 0.12 + s * flail * 0.8 - this.fall * 0.5;
-      // Het been dat naar voren gaat, buigt.
+      // The leg that moves forward bends.
       knee.rotation.x = airborne && !stunned ? 0.75 : Math.max(0, -Math.cos(this.stride) * s) * pace * 0.95 + pace * 0.12 + this.fall * (0.6 + s * Math.sin(this.time * 24) * 0.4);
       arm.rotation.x = -s * swing * 0.8 - reach * 1.6 - s * flail - (airborne ? 1.1 : 0);
       arm.rotation.z = s * (0.2 + this.fall * 1.2 + (airborne ? 0.9 : 0) + breath * 0.012);
       let bend = 0.22 + this.walk * 0.7 - reach * 0.2 + this.fall * 0.3;
       elbow.rotation.z = 0;
-      if (s === 1 && !this.fall) bend *= 0.5; // de arm met de emmer hangt
+      if (s === 1 && !this.fall) bend *= 0.5; // the arm holding the bucket hangs down
       if (s === -1) {
-        // Zemen: rechterarm omhoog en heen en weer.
+        // Washing: right arm up, moving back and forth.
         arm.rotation.x -= this.scrub * 1.75;
         arm.rotation.z += this.scrub * Math.sin(this.time * 9) * 0.35;
         elbow.rotation.z = this.scrub * Math.sin(this.time * 9 + 0.6) * 0.35;
         bend += this.scrub * 0.45;
       }
       if (climbing) {
-        // Hand over hand, afhankelijk van hoe hoog je staat.
+        // Hand over hand, depending on how high you are.
         const grip = Math.sin(y * 7) * s;
         leg.rotation.x = -0.75 - grip * 0.4;
         knee.rotation.x = 0.95 + grip * 0.45;
@@ -522,10 +522,10 @@ export class Figure {
       }
       elbow.rotation.x = -bend;
       const roll = this.fall > 0.2 ? this.time * 16 * s : 0, wild = this.fall > 0.2;
-      // Ogen rollen bij een val en dwalen anders rustig rond.
+      // Eyes roll during a fall and otherwise wander around calmly.
       this.eyeballs[i]!.rotation.set(wild ? Math.sin(roll) * 0.5 : Math.sin(this.time * 0.63) * 0.07 - this.scrub * 0.15, wild ? Math.cos(roll) * 0.5 : Math.sin(this.time * 0.41) * 0.22 - s * 0.05, 0);
     });
-    // Knipperen, en wenkbrauwen omhoog van schrik.
+    // Blinking, and eyebrows raised in shock.
     if (this.time > this.blinkAt + 0.16) this.blinkAt = this.time + 1.8 + Math.random() * 3.5;
     const shut = Math.max(0, 1 - Math.abs(this.time - this.blinkAt - 0.08) / 0.08) * (1 - Math.min(1, this.fall * 2));
     const happy = this.emoteLeft > 0 ? 0.25 : 0;

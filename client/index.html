@@ -1,30 +1,30 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Alleen op uitnodiging</title>
+  <title>By invitation only</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-  <p id="closed">Deze pagina is alleen op uitnodiging.</p>
+  <p id="closed">This page is by invitation only.</p>
 
   <form id="start" class="card" hidden>
     <h1>Windowwasher</h1>
-    <p>Hoi <b id="start-name"></b>! Kies je kleur:</p>
-    <div id="colors" role="radiogroup" aria-label="Kleur"></div>
+    <p>Hi <b id="start-name"></b>! Choose your colour:</p>
+    <div id="colors" role="radiogroup" aria-label="Colour"></div>
     <p id="quality-row">
-      <label for="quality">Beeldkwaliteit</label>
+      <label for="quality">Picture quality</label>
       <select id="quality">
-        <option value="auto">Automatisch</option>
-        <option value="hoog">Hoog</option>
-        <option value="normaal">Normaal</option>
-        <option value="laag">Laag</option>
+        <option value="auto">Automatic</option>
+        <option value="high">High</option>
+        <option value="normal">Normal</option>
+        <option value="low">Low</option>
       </select>
     </p>
-    <button type="submit">Meedoen</button>
+    <button type="submit">Join</button>
   </form>
 
   <div id="game" hidden>
@@ -38,61 +38,61 @@
     <div id="rush-marker" class="marker" hidden></div>
     <div id="foam"></div>
     <div id="corner">
-      <canvas id="map" role="img" aria-label="Kaart van de wijk"></canvas>
-      <div id="cash-row"><b id="cash">Kas € 0</b></div>
+      <canvas id="map" role="img" aria-label="Map of the neighbourhood"></canvas>
+      <div id="cash-row"><b id="cash">Cash € 0</b></div>
     </div>
     <div id="event" role="status" hidden></div>
     <div id="fade"></div>
-    <div id="jail" role="status" hidden>Je zit in de gevangenis <b id="jail-left"></b></div>
+    <div id="jail" role="status" hidden>You are in jail <b id="jail-left"></b></div>
     <ul id="players"></ul>
     <div id="round">
       <b id="round-time"></b>
-      <div id="round-bar" role="progressbar" aria-label="Schoon" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <div id="round-bar" role="progressbar" aria-label="Clean" aria-valuemin="0" aria-valuemax="100"><i></i></div>
       <span id="round-percent"></span>
     </div>
     <div id="help">
-      <b>WASD</b> lopen, <b>Shift</b> rennen<br>
-      <b>Spatie</b> springen, <b>F</b> duwen<br>
-      <b>E</b> gebruiken, <b>R</b> ladder<br>
-      <b>T</b> spons gooien, <b>G</b> steen<br>
-      <b>B</b> winkel bij de bus<br>
-      <b>1</b> zwaaien, <b>2</b> juichen<br>
-      <b>3</b> dansen, <b>4</b> uitlachen<br>
-      <b>Enter</b> chatten, <b>M</b> geluid<br>
-      <b>Sleep</b> met de muis om rond te kijken
+      <b>WASD</b> walk, <b>Shift</b> run<br>
+      <b>Space</b> jump, <b>F</b> push<br>
+      <b>E</b> use, <b>R</b> ladder<br>
+      <b>T</b> throw sponge, <b>G</b> stone<br>
+      <b>B</b> shop at the van<br>
+      <b>1</b> wave, <b>2</b> cheer<br>
+      <b>3</b> dance, <b>4</b> laugh<br>
+      <b>Enter</b> chat, <b>M</b> sound<br>
+      <b>Drag</b> with the mouse to look around
     </div>
     <div id="bottom">
       <div id="toast" role="status" hidden></div>
       <div id="prompt" hidden></div>
-      <div id="bucket">Emmer <div id="bucket-bar"><i></i></div></div>
+      <div id="bucket">Bucket <div id="bucket-bar"><i></i></div></div>
     </div>
     <div id="chat">
       <div id="chat-log" role="log"></div>
-      <input id="chat-input" maxlength="200" autocomplete="off" placeholder="Typ een bericht en druk op Enter" aria-label="Chatbericht" hidden>
+      <input id="chat-input" maxlength="200" autocomplete="off" placeholder="Type a message and press Enter" aria-label="Chat message" hidden>
     </div>
     <div id="result" class="card" role="dialog" aria-labelledby="result-title" hidden>
       <h2 id="result-title"></h2>
       <p id="result-text"></p>
       <ul id="result-awards"></ul>
       <table>
-        <thead><tr><th>Speler</th><th>Gesopt</th><th>Getrokken</th><th>Geduwd</th></tr></thead>
+        <thead><tr><th>Player</th><th>Soaped</th><th>Squeegeed</th><th>Pushed</th></tr></thead>
         <tbody id="result-rows"></tbody>
       </table>
       <p id="result-money"></p>
-      <button id="result-close" type="button">Verder</button>
+      <button id="result-close" type="button">Continue</button>
     </div>
     <div id="shop" class="card" role="dialog" aria-labelledby="shop-title" hidden>
-      <h2 id="shop-title">Winkel in de bus</h2>
-      <p>In de kas: <b id="shop-money"></b></p>
+      <h2 id="shop-title">Van shop</h2>
+      <p>Cash: <b id="shop-money"></b></p>
       <div id="shop-lists">
-        <section><h3>Voor iedereen</h3><ul id="shop-gear"></ul></section>
-        <section><h3>Voor op je hoofd</h3><ul id="shop-hats"></ul></section>
+        <section><h3>For everyone</h3><ul id="shop-gear"></ul></section>
+        <section><h3>For your head</h3><ul id="shop-hats"></ul></section>
       </div>
-      <button id="shop-close" type="button">Sluiten</button>
+      <button id="shop-close" type="button">Close</button>
     </div>
     <div id="notice" class="card" role="alert" hidden>
       <p id="notice-text"></p>
-      <button id="notice-button" type="button">Opnieuw proberen</button>
+      <button id="notice-button" type="button">Try again</button>
     </div>
   </div>
   <script type="module" src="/src/main.ts"></script>

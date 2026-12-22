@@ -1,28 +1,28 @@
-﻿; Installatieprogramma. Bouwen: npm.cmd run installer
-#ifndef Versie
-  #error Bouw dit via "npm.cmd run installer"
+﻿; Installer. To build: npm.cmd run installer
+#ifndef AppVer
+  #error Build this with "npm.cmd run installer"
 #endif
 
 [Setup]
-; Nooit wijzigen: hieraan herkent Windows een update.
+; Never change this: it is how Windows recognises an update.
 AppId={{6E1B8C52-3B7A-4D0E-9C54-7A1F2D9E6B33}
 AppName=Windowwasher
-AppVersion={#Versie}
-AppVerName=Windowwasher {#Versie}
+AppVersion={#AppVer}
+AppVerName=Windowwasher {#AppVer}
 AppPublisher=Windowwasher
-VersionInfoVersion={#Versie}
+VersionInfoVersion={#AppVer}
 DefaultDirName={autopf}\Windowwasher
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 DisableReadyPage=yes
-; Beheerder is nodig voor de programmamap en de firewallregel.
+; Administrator rights are needed for the program folder and the firewall rule.
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-; Draait het spel nog, dan vraagt de installer om het eerst af te sluiten.
+; If the game is still running, the installer asks to close it first.
 AppMutex=Windowwasher-3000
-SetupIconFile=inhoud\Windowwasher.ico
+SetupIconFile=content\Windowwasher.ico
 UninstallDisplayIcon={app}\Windowwasher.exe
 UninstallDisplayName=Windowwasher
 OutputBaseFilename=Windowwasher-installer
@@ -31,30 +31,31 @@ SolidCompression=yes
 WizardStyle=modern
 
 [Languages]
-Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "bureaublad"; Description: "Icoon op het bureaublad"
-Name: "firewall"; Description: "Vrienden van buitenaf toelaten in Windows Firewall (poort 3000)"
+Name: "desktop"; Description: "Desktop icon"
+Name: "firewall"; Description: "Allow friends from outside through Windows Firewall (port 3000)"
 
 [InstallDelete]
-; Geen oude bestanden laten liggen bij een update.
+; Leave no old files behind when updating.
 Type: filesandordirs; Name: "{app}\server"
 Type: filesandordirs; Name: "{app}\shared"
 Type: filesandordirs; Name: "{app}\dist"
 Type: filesandordirs; Name: "{app}\node_modules"
+Type: filesandordirs; Name: "{app}\licenties"
 
 [Files]
-Source: "inhoud\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "content\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Windowwasher"; Filename: "{app}\Windowwasher.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\Windowwasher"; Filename: "{app}\Windowwasher.exe"; WorkingDir: "{app}"; Tasks: bureaublad
+Name: "{autodesktop}\Windowwasher"; Filename: "{app}\Windowwasher.exe"; WorkingDir: "{app}"; Tasks: desktop
 
 [Run]
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Windowwasher server"""; Flags: runhidden; StatusMsg: "Firewall instellen..."
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Windowwasher server"" dir=in action=allow program=""{app}\node\node.exe"" protocol=TCP localport=3000"; Flags: runhidden; Tasks: firewall; StatusMsg: "Firewall instellen..."
-Filename: "{app}\Windowwasher.exe"; Description: "Windowwasher starten"; Flags: postinstall nowait skipifsilent runasoriginaluser
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Windowwasher server"""; Flags: runhidden; StatusMsg: "Setting up the firewall..."
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Windowwasher server"" dir=in action=allow program=""{app}\node\node.exe"" protocol=TCP localport=3000"; Flags: runhidden; Tasks: firewall; StatusMsg: "Setting up the firewall..."
+Filename: "{app}\Windowwasher.exe"; Description: "Start Windowwasher"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Windowwasher server"""; Flags: runhidden; RunOnceId: "firewall"

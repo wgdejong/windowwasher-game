@@ -1,4 +1,4 @@
-// De weg vinden door de wijk, voor de hond, de agent en de computerspelers: A* over een fijn raster van vaste obstakels.
+// Finding the way through the neighbourhood, for the dog, the officer and the computer players: A* over a fine grid of fixed obstacles.
 import { DT, RADIUS, type MoveInput, type MoveState } from '../shared/movement.ts';
 import { CENTER, colliders, EDGE } from '../shared/street.ts';
 
@@ -16,7 +16,7 @@ for (const b of colliders) {
 }
 const px = (c: number) => X0 + (c % N) * GRID, pz = (c: number) => Z0 + Math.floor(c / N) * GRID;
 
-/** Dichtstbijzijnde vrije vakje. */
+/** Nearest free cell. */
 function snap(x: number, z: number) {
   const ci = Math.max(0, Math.min(N - 1, Math.round((x - X0) / GRID))), cj = Math.max(0, Math.min(N - 1, Math.round((z - Z0) / GRID)));
   let best = -1, min = Infinity;
@@ -30,7 +30,7 @@ function snap(x: number, z: number) {
   return best;
 }
 
-/** Kun je hier in een rechte lijn lopen? */
+/** Can you walk here in a straight line? */
 export function clear(x0: number, z0: number, x1: number, z1: number) {
   const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 0.12);
   for (let k = 0; k <= n; k++) {
@@ -43,14 +43,14 @@ export function clear(x0: number, z0: number, x1: number, z1: number) {
 const cost = new Float32Array(N * N), from = new Int32Array(N * N), seen = new Uint32Array(N * N), closed = new Uint32Array(N * N);
 let stamp = 0;
 
-/** Een route als lijst punten, zonder het begin; het laatste punt is het vrije vakje het dichtst bij het doel. */
+/** A route as a list of points, without the start; the last point is the free cell closest to the target. */
 export function findPath(x0: number, z0: number, x1: number, z1: number): Point[] {
   const start = snap(x0, z0), goal = snap(x1, z1);
   if (start < 0 || goal < 0) return [];
   stamp++;
   const gi = goal % N, gj = Math.floor(goal / N);
   const guess = (c: number) => { const dx = Math.abs(c % N - gi), dz = Math.abs(Math.floor(c / N) - gj); return Math.max(dx, dz) + 0.4142 * Math.min(dx, dz); };
-  const heap: number[] = [], rank: number[] = []; // hoop met de beste schatting bovenaan
+  const heap: number[] = [], rank: number[] = []; // heap with the best estimate on top
   const push = (c: number, f: number) => {
     let i = heap.length;
     while (i > 0) { const up = (i - 1) >> 1; if (rank[up]! <= f) break; heap[i] = heap[up]!; rank[i] = rank[up]!; i = up; }
@@ -96,7 +96,7 @@ export function findPath(x0: number, z0: number, x1: number, z1: number): Point[
   const cells: number[] = [];
   for (let c = goal; c >= 0; c = from[c]!) cells.push(c);
   cells.reverse();
-  // Overbodige knikken eruit.
+  // Remove unnecessary bends.
   const out: Point[] = [];
   for (let i = 0; i < cells.length - 1;) {
     let to = i + 1;
@@ -107,7 +107,7 @@ export function findPath(x0: number, z0: number, x1: number, z1: number): Point[
   return out;
 }
 
-/** Loopt naar een plek toe en redt zichzelf als hij ergens achter blijft hangen. */
+/** Walks to a spot and frees itself when it gets stuck behind something. */
 export class Walker {
   private lastX = NaN;
   private lastZ = NaN;
@@ -130,22 +130,22 @@ export class Walker {
     return this.path[0] ?? [x, z];
   }
 
-  /** Invoer voor de volgende stap. `pace` is de snelheid als deel van gewoon lopen. */
+  /** Input for the next step. `pace` is the speed as a fraction of normal walking. */
   to(s: MoveState, x: number, z: number, run: boolean, pace = 1): MoveInput {
     const moved = Math.hypot(s.x - this.lastX, s.z - this.lastZ);
     this.lastX = s.x;
     this.lastZ = s.z;
-    // Flink verplaatst zonder te lopen (geduwd, opgepakt): opnieuw de weg zoeken.
+    // Moved a long way without walking (pushed, picked up): find the way again.
     if (moved > 0.35) this.goal = [NaN, NaN];
     const [px, pz] = this.next(s, x, z);
     let mx = px - s.x, mz = pz - s.z;
     const len = Math.hypot(mx, mz);
-    // Vlak bij het doel staat hij stil omdat hij er is, niet omdat hij vastzit.
+    // Close to the target it stands still because it has arrived, not because it is stuck.
     this.stuck = len > 0.4 && moved < 1.2 * pace * DT ? this.stuck + 1 : Math.max(0, this.stuck - 1);
     const k = (len > 0.15 ? 1 : len / 0.15) * pace / (len || 1);
     mx *= k;
     mz *= k;
-    // Springen hielp niet: een stukje opzij, en dan opnieuw zoeken.
+    // Jumping did not help: step aside, then search again.
     if (this.stuck > 20) {
       this.stuck = 0;
       this.dodge = -this.dodge;

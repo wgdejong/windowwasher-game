@@ -1,10 +1,10 @@
-// Verbinding met de server, met automatisch opnieuw verbinden na een storing.
+// Connection to the server, reconnecting automatically after a failure.
 import { CLOSE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
 
 interface Handlers {
   message: (m: ServerMsg) => void;
   lost: () => void;
-  /** Definitief gestopt; opnieuw verbinden heeft geen zin. */
+  /** Closed for good; there is no point in reconnecting. */
   ended: (reason: string) => void;
 }
 

@@ -1,4 +1,4 @@
-// Natte sponzen: ze vliegen als een steen, maar maken nat in plaats van kapot.
+// Wet sponges: they fly like a stone, but make things wet instead of broken.
 import { DT } from '../shared/movement.ts';
 import { HELD, throwStone, type Flight } from '../shared/stone.ts';
 import { panes } from '../shared/street.ts';
@@ -29,7 +29,7 @@ export class Sponges {
     for (const id of this.readyAt.keys()) if (!this.room.players.has(id)) this.readyAt.delete(id);
   }
 
-  /** Een tik verder; geeft true als hij iets heeft geraakt. */
+  /** One tick further; returns true when it has hit something. */
   private fly({ by, f, since }: { by: Player; f: Flight; since: number }) {
     const { room } = this, age = room.time - since;
     for (let k = 1; k <= 3; k++) {

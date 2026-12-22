@@ -1,4 +1,4 @@
-// Bewoners achter het raam: hoe ze eruitzien en wat ze zeggen. Wanneer ze verschijnen, bepaalt de server.
+// Residents behind the window: how they look and what they say. The server decides when they appear.
 import * as THREE from 'three';
 import type { ResidentAct } from '../../shared/protocol.ts';
 import { panes, type Pane } from '../../shared/street.ts';
@@ -6,12 +6,12 @@ import { Label } from './hud.ts';
 import { paneToWorld } from './washing.ts';
 
 const LINES: Record<ResidentAct, string[]> = {
-  wave: ['Goedemorgen!', 'Lekker weertje, hè?', 'Werk ze!', 'Wat een service!', 'Pas je op voor mijn geraniums?', 'Koffie? O nee, die is op.', 'Doe de groeten aan je moeder!', 'Jij hebt ook een mooie snor.'],
-  grump: ['Komt er nog wat van?', 'Dat raam wordt niet vanzelf schoon.', 'Mijn vorige glazenwasser was sneller.', 'Ik zie nog een vlekje. Overal.', 'Betaal ik hiervoor?', 'Je hebt een plekje gemist. Het hele raam.'],
-  tip: ['Wat een glans! Hier, € 5 fooi.', 'Ik kan de overkant weer zien! € 5 voor jou.', 'Keurig werk. Koop er iets lekkers voor: € 5.'],
-  angry: ['Hé! Mijn ruit!', 'Ik bel de politie!', 'Wie deed dat?!', 'Dat was dubbel glas!'],
-  air: ['Even luchten, hoor!', 'Poeh, wat is het hier warm.', 'Zo, raampje open!'],
-  bonk: ['Oeps. Sorry!', 'O, stond jij daar?', 'Hoorde ik iets vallen?', 'Pardon!'],
+  wave: ['Good morning!', 'Lovely weather, isn\'t it?', 'Keep up the good work!', 'What a service!', 'Mind my geraniums, will you?', 'Coffee? Oh no, we\'ve run out.', 'Say hello to your mother!', 'That\'s a fine moustache you have.'],
+  grump: ['Will this take much longer?', 'That window won\'t clean itself.', 'My last window washer was faster.', 'I can still see a spot. Everywhere.', 'Is this what I\'m paying for?', 'You missed a bit. The whole window.'],
+  tip: ['What a shine! Here, a € 5 tip.', 'I can see across the street again! € 5 for you.', 'Nice work. Get yourself a treat: € 5.'],
+  angry: ['Hey! My window!', 'I\'m calling the police!', 'Who did that?!', 'That was double glazing!'],
+  air: ['Just letting some air in!', 'Phew, it\'s hot in here.', 'There, window open!'],
+  bonk: ['Oops. Sorry!', 'Oh, were you standing there?', 'Did I hear something fall?', 'Pardon me!'],
 };
 const SHOW: Record<ResidentAct, number> = { wave: 4, grump: 4.5, tip: 4.5, angry: 4.5, air: 3.2, bonk: 3 };
 const W = 0.98, H = 1.12;
@@ -24,7 +24,7 @@ const LOOKS: Look[] = [
   { skin: '#f4d6b8', hair: '#c9703a', shirt: '#4d78c0', style: 'cap', glasses: true, beard: false },
 ];
 
-/** Een getekend hoofd met schouders; `mood` 1 is blij, -1 is boos. */
+/** A drawn head with shoulders; `mood` 1 is happy, -1 is angry. */
 function portrait(look: Look, mood: 1 | -1, waving: boolean) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -71,10 +71,10 @@ export class ResidentViews {
     this.remove((v) => v.pane === pane);
     const map = portrait(LOOKS[pane.house % LOOKS.length]!, e === 'grump' || e === 'angry' ? -1 : 1, e === 'wave' || e === 'tip');
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.8 }));
-    // Tussen de kamer en het vuil op de ruit in.
+    // In between the room and the dirt on the pane.
     paneToWorld(pane, pane.w * 0.5 + (n % 2 ? 0.2 : -0.2), H / 2 + 0.02, mesh.position, -0.02);
     mesh.rotation.y = pane.yaw + Math.PI;
-    mesh.renderOrder = -1; // vuil en sop komen eroverheen
+    mesh.renderOrder = -1; // dirt and suds go on top
     this.scene.add(mesh);
     const label = new Label(''), lines = LINES[e];
     label.say(lines[n % lines.length]!);
@@ -82,7 +82,7 @@ export class ResidentViews {
     if (e === 'bonk') this.swing(pane, t);
   }
 
-  /** Het raam zwaait naar buiten open, met de scharnieren aan één kant. */
+  /** The window swings outwards, hinged on one side. */
   private swing(p: Pane, t: number) {
     const root = new THREE.Group(), frame = new THREE.MeshStandardMaterial({ color: '#f2eee4', roughness: 0.5 });
     const bar = (w: number, h: number, x: number, y: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), frame); m.position.set(x, y, 0); m.castShadow = true; root.add(m); };
@@ -115,7 +115,7 @@ export class ResidentViews {
     this.remove((v) => t > v.until);
     const at = new THREE.Vector3();
     for (const v of this.visits) {
-      // Omhoogkomen en weer wegzakken achter de vensterbank.
+      // Rising up and sinking back behind the windowsill.
       const up = Math.min(1, (t - v.since) * 4, (v.until - t) * 4), ease = up * up * (3 - 2 * up);
       v.map.offset.y = 1 - ease;
       v.mesh.rotation.z = Math.sin((t - v.since) * 5) * 0.04;

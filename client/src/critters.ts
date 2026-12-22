@@ -1,4 +1,4 @@
-// De hond en de vogel die een raam uitkiest: hoe ze eruitzien en bewegen. Wat ze doen, bepaalt de server.
+// The dog and the bird that picks a window: how they look and move. The server decides what they do.
 import * as THREE from 'three';
 import { angleDelta } from '../../shared/movement.ts';
 import { inFront, panes, type Pane } from '../../shared/street.ts';
@@ -58,7 +58,7 @@ type Sample = { time: number; at: [number, number, number, number] | null };
 export class Critters {
   readonly dog = new THREE.Vector3();
   readonly bird = new THREE.Vector3();
-  /** Raam waar de vogel nu boven zit of naartoe vliegt. */
+  /** Window the bird is sitting above or flying to. */
   target: Pane | null = null;
   private dogView = buildDog();
   private birdView = buildBird('#f4f4f0');
@@ -66,7 +66,7 @@ export class Critters {
   private stride = 0;
   private seat = new THREE.Vector3();
   private from = new THREE.Vector3();
-  /** Kijkrichting naar de gevel waar hij zit. */
+  /** Viewing direction towards the wall it is sitting on. */
   private yaw = 0;
   private lands = 0;
   private leaves = 0;
@@ -87,7 +87,7 @@ export class Critters {
   }
   reset() { this.samples = []; this.target = null; this.birdView.g.visible = false; }
 
-  /** `t` is lokale tijd. Hij komt van boven de straat aanvliegen en gaat op de bovenkant van het kozijn zitten. */
+  /** `t` is local time. It flies in from above the street and lands on top of the window frame. */
   birdComes(w: number, u: number, t: number) {
     const p = panes[w]!;
     this.target = p;
@@ -113,7 +113,7 @@ export class Critters {
     if (!g.visible) return;
     const out = this.target ? 0 : t - this.leaves;
     if (sitting) {
-      // Billen naar het raam, en ongeduldig wiebelen.
+      // Tail towards the window, wiggling impatiently.
       this.bird.copy(this.seat);
       this.bird.y += Math.abs(Math.sin(t * 5)) * 0.04;
       g.rotation.set(Math.sin(t * 3) * 0.1 - 0.15, this.yaw + Math.PI, 0);
@@ -127,7 +127,7 @@ export class Critters {
       g.rotation.set(-0.5, Math.atan2(to.x, to.z), 0);
     }
     g.position.copy(this.bird);
-    // Zittend liggen de vleugels opgevouwen tegen het lijf.
+    // When sitting, the wings are folded against the body.
     const flap = sitting ? -0.75 : Math.sin(t * 26) * 0.9;
     wings.forEach((w, i) => {
       w.rotation.z = i ? -flap : flap;

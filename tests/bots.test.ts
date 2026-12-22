@@ -4,11 +4,11 @@ import { MAX_PLAYERS } from '../shared/protocol.ts';
 import { panes } from '../shared/street.ts';
 import { Room } from '../server/room.ts';
 
-const human = (room: Room, name = 'Mens') => room.join(name, 0, () => {});
+const human = (room: Room, name = 'Human') => room.join(name, 0, () => {});
 const ticks = (room: Room, n: number) => { for (let i = 0; i < n; i++) room.tick(); };
 
 for (const bots of [1, 3]) {
-  test(`${bots} computerspeler(s) krijgen de hele straat schoon, boven en beneden, ook met tegenslag`, () => {
+  test(`${bots} computer player(s) get the whole street clean, upstairs and downstairs, even with mishaps`, () => {
     const room = new Room();
     Object.assign(room.settings, { minutes: 30, bots });
     const p = human(room);
@@ -20,12 +20,12 @@ for (const bots of [1, 3]) {
     ticks(room, 30 * 60 * 30 + 2);
     const result = room.round.result!;
     assert.ok(result.won, `${result.percent}%`);
-    assert.equal(result.rows.find((r) => r.name === p.name)!.soap, 0, 'de mens deed niets');
+    assert.equal(result.rows.find((r) => r.name === p.name)!.soap, 0, 'the human did nothing');
     assert.ok(result.rows.filter((r) => r.soap > 0 && r.wipe > 0).length === bots);
   });
 }
 
-test('computerspelers zijn er alleen als er een mens is', () => {
+test('computer players are only there when a human is', () => {
   const room = new Room();
   room.settings.bots = 2;
   ticks(room, 5);
@@ -40,7 +40,7 @@ test('computerspelers zijn er alleen als er een mens is', () => {
   assert.ok(!room.round.playing);
 });
 
-test('computerspelers maken plaats voor vrienden en het aantal is meteen aan te passen', () => {
+test('computer players make room for friends and their number can be changed right away', () => {
   const room = new Room();
   room.settings.bots = 3;
   for (let i = 0; i < MAX_PLAYERS; i++) {

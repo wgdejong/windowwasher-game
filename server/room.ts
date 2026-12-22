@@ -1,4 +1,4 @@
-// De spelstand: wie er is, waar iedereen staat en wie wie omver duwt. Weet niets van netwerken.
+// The game state: who is there, where everyone is and who knocks over whom. Knows nothing about networking.
 import { CLIMB_TOP, ladderCount, ladderFoot, ladderNear, upperPaneAt, type Ladder } from '../shared/ladder.ts';
 import { angleDelta, NO_INPUT, newState, step, TICK_RATE, type MoveInput, type MoveState } from '../shared/movement.ts';
 import { COLORS, MAX_PLAYERS, type LadderAction, type PlayerInfo, type ServerMsg, type Settings, type SnapPlayer, type Spot } from '../shared/protocol.ts';
@@ -18,11 +18,11 @@ import { Sponges } from './sponges.ts';
 const PUSH_RANGE = 1.9, PUSH_COOLDOWN = 0.8, PUSH_SPEED = 11, PUSH_STUN = 1.1, PUSH_SAFE = 0.9;
 const MAX_QUEUE = 15;
 const IDLE_TICKS = 10;
-/** Deel van je water dat je morst als je omver wordt geduwd. */
+/** Share of your water that you spill when knocked over. */
 const SPILL = 0.5;
 const SLACK = 0.5;
 const EMOTE_COOLDOWN = 0.6;
-/** Zo snel (radialen per tik) moet je draaien om met een ladder iemand omver te maaien. */
+/** How fast (radians per tick) you must turn to knock someone over with a ladder. */
 const SWING = 0.2, SWING_REACH = 2;
 const REACH_TICK = (TOOL_SPEED * 1.25) / TICK_RATE, REACH_MAX = 4;
 
@@ -31,19 +31,19 @@ export interface Player extends PlayerInfo {
   state: MoveState;
   queue: { seq: number; input: MoveInput }[];
   ack: number;
-  /** Hoeveel stappen deze speler nog mag zetten; voorkomt sneller lopen door extra berichten te sturen. */
+  /** How many steps this player may still take; prevents walking faster by sending extra messages. */
   budget: number;
   idle: number;
   pushReadyAt: number;
   safeUntil: number;
   water: number;
-  /** Raam waaraan je werkt, of -1. */
+  /** Window you are working on, or -1. */
   wash: number;
-  /** Hoeveel meter je gereedschap nog mag afleggen; voorkomt een raam in één bericht schoonvegen. */
+  /** How many metres your tool may still travel; prevents cleaning a window in one message. */
   reach: number;
   lastYaw: number;
   emoteReadyAt: number;
-  /** Heeft een steen in de hand. */
+  /** Is holding a stone. */
   stone: boolean;
   send: (m: ServerMsg) => void;
 }
@@ -55,7 +55,7 @@ export class Room {
   players = new Map<number, Player>();
   round = new Round();
   mishaps = new Mishaps(this);
-  settings: Settings = { minutes: 10, dirt: 'normaal', mishaps: true, bots: 0 };
+  settings: Settings = { minutes: 10, dirt: 'normal', mishaps: true, bots: 0 };
   bots = new Bots(this);
   police = new Police(this);
   events = new Events(this);
@@ -69,7 +69,7 @@ export class Room {
   private nextId = 1;
 
   get humans() { let n = 0; for (const p of this.players.values()) if (!p.bot) n++; return n; }
-  /** Computerspelers maken plaats voor een vriend. */
+  /** Computer players make room for a friend. */
   get full() { return this.humans >= MAX_PLAYERS; }
 
   broadcast(m: ServerMsg) { for (const p of this.players.values()) p.send(m); }
@@ -85,7 +85,7 @@ export class Room {
       state: newState(at.x, at.z), queue: [], ack: 0, budget: 3, idle: 0, pushReadyAt: 0, safeUntil: 0,
       water: 1, wash: -1, reach: REACH_MAX, lastYaw: 0, emoteReadyAt: 0, stone: false, bot, hat: bot ? 0 : this.shop.hatOf(name), send,
     };
-    p.state.shoes = this.shop.levels.schoenen;
+    p.state.shoes = this.shop.levels.shoes;
     this.broadcast({ t: 'join', p: info(p) });
     this.players.set(p.id, p);
     send({ t: 'welcome', you: p.id, players: [...this.players.values()].map(info) });
@@ -110,7 +110,7 @@ export class Room {
     while (this.bots.list.length) this.bots.dismiss();
   }
 
-  // ---------- Ronde, water en zemen ----------
+  // ---------- Round, water and washing ----------
 
   private roundMsg(event: 'sync' | 'begin' | 'end'): ServerMsg {
     const r = this.round;
@@ -126,7 +126,7 @@ export class Room {
     this.shop.earn(amount);
   }
 
-  /** Naast de bus, op een rijtje. */
+  /** Next to the van, in a row. */
   private spare(i: number): Ladder { return { by: 0, pane: -1, x: van.x + 1.6 * Math.floor(i / 3), z: -0.8 + (i % 3) * 0.5, yaw: Math.PI / 2 }; }
   addLadder() {
     if (!this.round.playing) return;
@@ -168,7 +168,7 @@ export class Room {
 
   beginRound() {
     if (!this.humans) return false;
-    // Een computerspeler is trager en telt voor ruim een half mens aan extra werk.
+    // A computer player is slower and counts for just over half a human in extra work.
     this.round.begin(this.time, this.humans + this.bots.list.length * 0.6, this.settings);
     for (const p of this.players.values()) {
       p.water = 1;
@@ -185,7 +185,7 @@ export class Room {
     this.ladders = Array.from({ length: ladderCount(this.players.size, this.shop.levels.ladder) }, (_, i) => this.spare(i));
     this.broadcast(this.ladderMsg());
     this.broadcast(this.roundMsg('begin'));
-    this.onEvent('Ronde gestart');
+    this.onEvent('Round started');
     return true;
   }
 
@@ -196,7 +196,7 @@ export class Room {
     this.round.end(this.time);
     for (const p of this.players.values()) p.wash = -1;
     this.broadcast(this.roundMsg('end'));
-    this.onEvent(`Ronde klaar: ${this.round.result!.percent}% schoon`);
+    this.onEvent(`Round finished: ${this.round.result!.percent}% clean`);
     return true;
   }
 
@@ -221,7 +221,7 @@ export class Room {
     const max = tool === 0 ? Math.floor(p.water * this.shop.bucket + 1e-6) : 9999;
     if (!this.round.playing || p.wash !== w || !inside || length > p.reach || max <= 0) { p.send({ t: 'nowipe', n }); return; }
     p.reach -= length;
-    const wide = this.shop.levels.trekker, { changed, done, pay } = this.round.wipe(p, w, tool, seg, max, wide);
+    const wide = this.shop.levels.squeegee, { changed, done, pay } = this.round.wipe(p, w, tool, seg, max, wide);
     this.events.touch(w);
     if (tool === 0) p.water = Math.max(0, p.water - changed / this.shop.bucket);
     this.broadcast({ t: 'wipe', by: p.id, n, w, tool, seg, max, wide });
@@ -245,7 +245,7 @@ export class Room {
     for (const o of this.players.values()) {
       if (o === p || o.state.held || this.time < o.safeUntil) continue;
       const dx = o.state.x - p.state.x, dz = o.state.z - p.state.z, d = Math.hypot(dx, dz);
-      // Wie op een ladder staat, schud je er van onderaf vanaf.
+      // Anyone on a ladder can be shaken off from below.
       if (d > PUSH_RANGE || (o.state.ladder < 0 && Math.abs(o.state.y - p.state.y) > 1.2)) continue;
       if (d > 0.3 && (dx * fx + dz * fz) / d < 0.4) continue;
       this.knock(o, fx, fz);
@@ -268,7 +268,7 @@ export class Room {
     if (this.round.playing) this.round.row(o).falls++;
     this.dropLadder(o);
     s.ladder = -1;
-    // Van een ladder val je van de gevel af; anders de kant op waarin je geduwd wordt.
+    // Off a ladder you fall away from the wall; otherwise in the direction you are pushed.
     s.kx = wall ? -Math.sin(wall.yaw) * 5 : fx * PUSH_SPEED * force;
     s.kz = wall ? -Math.cos(wall.yaw) * 5 : fz * PUSH_SPEED * force;
     s.vy = wall ? 2 : 4;
@@ -278,7 +278,7 @@ export class Room {
     o.safeUntil = this.time + PUSH_STUN + PUSH_SAFE;
   }
 
-  /** Slapstick: wie snel draait met een ladder op zijn schouder, maait anderen omver. */
+  /** Slapstick: turning quickly with a ladder on your shoulder knocks others over. */
   private swing(p: Player) {
     const turn = angleDelta(p.lastYaw, p.state.yaw);
     p.lastYaw = p.state.yaw;
@@ -288,7 +288,7 @@ export class Room {
       if (o === p || o.state.held || this.time < o.safeUntil || o.state.ladder >= 0) continue;
       const dx = o.state.x - p.state.x, dz = o.state.z - p.state.z, d = Math.hypot(dx, dz);
       if (d < 0.5 || d > SWING_REACH || Math.abs(o.state.y - p.state.y) > 1) continue;
-      // Hoek tot de ladder, die voor én achter je uitsteekt.
+      // Angle to the ladder, which sticks out both in front of and behind you.
       const a = angleDelta(p.state.yaw, Math.atan2(dx, dz)), off = Math.abs(a) > Math.PI / 2 ? Math.PI - Math.abs(a) : Math.abs(a);
       if (off > 0.45) continue;
       const way = Math.sign(turn);
@@ -314,7 +314,7 @@ export class Room {
         p.ack = seq;
         p.budget--;
       }
-      // Geen invoer (tabblad op de achtergrond): wel blijven vallen en uitglijden.
+      // No input (tab in the background): keep falling and sliding though.
       if (p.idle > IDLE_TICKS) { step(p.state, NO_INPUT); p.budget = Math.min(p.budget, 3); }
     }
     for (const p of this.players.values()) this.swing(p);

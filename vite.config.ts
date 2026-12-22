@@ -9,6 +9,6 @@ export default defineConfig({
     outDir: p('dist'),
     emptyOutDir: true,
     chunkSizeWarningLimit: 1000,
-    rollupOptions: { input: [p('client/index.html'), p('client/beheer.html')] },
+    rollupOptions: { input: [p('client/index.html'), p('client/admin.html')] },
   },
 });

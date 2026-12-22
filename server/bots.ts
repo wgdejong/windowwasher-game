@@ -1,5 +1,5 @@
-// Computerspelers. Ze doen precies wat een mens kan doen, via dezelfde regels: lopen, water halen,
-// ladders verplaatsen en zemen. Alleen net wat trager.
+// Computer players. They do exactly what a human can do, through the same rules: walking, fetching water,
+// moving ladders and washing. Just a little slower.
 import { CLIMB_TOP, ladderNear, upperPaneAt, type Ladder } from '../shared/ladder.ts';
 import { NO_INPUT, TICK_RATE, type MoveInput } from '../shared/movement.ts';
 import { nearBird } from '../shared/mishap.ts';
@@ -10,9 +10,9 @@ import type { Player, Room } from './room.ts';
 import { Walker } from './route.ts';
 
 export const BOT_NAMES = ['Robo Henk', 'Robo Truus', 'Robo Koos'];
-/** Een mens loopt 1 en haalt met de spons tot 6 m/s. */
+/** A human walks at 1 and reaches up to 6 m/s with the sponge. */
 const PACE = 0.88, HAND_SPEED = 2.6;
-/** Eén veeg per zoveel tikken, net zo vaak als nodig om vloeiend te lijken. */
+/** One stroke per this many ticks, just often enough to look smooth. */
 const STROKE_TICKS = 2;
 const GIVE_UP = 45;
 
@@ -24,7 +24,7 @@ class Bot {
   private walker = new Walker();
   private seq = 0;
   private n = 0;
-  /** Raam waar hij mee bezig is. */
+  /** Window it is working on. */
   pane: Pane | null = null;
   private path: Point[] = [];
   private tool: Tool = 0;
@@ -66,7 +66,7 @@ class Bot {
       this.path = [];
       if (!this.pane) return this.idle();
     }
-    // Schiet het niet op, dan eerst iets anders proberen.
+    // If there is no progress, try something else first.
     if (room.time - this.since > GIVE_UP) { this.avoid.set(this.pane.index, room.time + 20); this.finish(0.2, 0.5); return NO_INPUT; }
 
     const pane = this.pane;
@@ -88,14 +88,14 @@ class Bot {
     this.pause(min, max);
   }
 
-  // ---------- Kiezen ----------
+  // ---------- Choosing ----------
 
   private ladderFree(l: Ladder) {
     return (l.by === 0 || l.by === this.player.id) && ![...this.room.players.values()].some((o) => o !== this.player && l.pane >= 0 && o.state.ladder === l.pane);
   }
   private taken(p: Pane) { return [...this.room.players.values()].some((o) => o !== this.player && o.wash === p.index); }
 
-  /** Dichtstbijzijnde vieze raam dat niemand doet. Voor een bovenraam moet er een ladder vrij zijn. */
+  /** Nearest dirty window that nobody is doing. An upstairs window needs a free ladder. */
   private choose() {
     const { room, player: { state: s } } = this;
     const claimed = new Set(room.bots.list.filter((b) => b !== this).map((b) => b.pane?.index));
@@ -107,7 +107,7 @@ class Bot {
       if (!p.ground) {
         const l = this.ladderFor(p);
         if (!l) continue;
-        // Een ladder halen kost tijd, dus eerst wat op de grond kan.
+        // Fetching a ladder takes time, so do what can be done on the ground first.
         cost += l.by === this.player.id ? 0 : l.pane === p.index ? 2 : 14 + walkDistance(l.x, l.z, s.x, s.z);
       } else if (s.carry) cost += 6;
       if (cost < min) { best = p; min = cost; }
@@ -126,7 +126,7 @@ class Bot {
 
   private hasWater(pane: Pane) {
     if (this.player.water * this.room.shop.bucket >= 1 && (this.player.wash === pane.index || this.player.water > 0.15)) return true;
-    // Wat al gesopt is, kan ook met een lege emmer worden getrokken.
+    // What is already soaped can still be squeegeed with an empty bucket.
     return this.cells(pane).some((v) => v % 2 === 1);
   }
 
@@ -180,9 +180,9 @@ class Bot {
     return NO_INPUT;
   }
 
-  // ---------- Zemen ----------
+  // ---------- Washing ----------
 
-  /** Rij voor rij over de vakjes die dit gereedschap nodig hebben, van boven naar beneden. */
+  /** Row by row over the cells that need this tool, from top to bottom. */
   private plan(pane: Pane) {
     const cells = this.cells(pane), soap = cells.some((v) => v > 0 && v % 2 === 0) && this.player.water * this.room.shop.bucket >= 1;
     this.tool = soap ? 0 : 1;
@@ -228,24 +228,24 @@ class Bot {
     const seg = [...from, ...next].map((v) => Math.round(v * 1e4) / 1e4) as Segment;
     room.wipe(p, this.n, pane.index, this.tool, seg);
     this.hand = [seg[2], seg[3]];
-    // Leeg tijdens het soppen: opnieuw kijken wat er nog kan.
+    // Ran out while soaping: check again what can still be done.
     if (this.tool === 0 && p.water * room.shop.bucket < 1) this.path = [];
     return NO_INPUT;
   }
 
-  // ---------- Verder ----------
+  // ---------- Other ----------
 
   private scareBird() {
     const { room, player: p } = this, bird = room.mishaps.bird;
     if (!bird || p.state.ladder >= 0 || !nearBird(panes[bird.w]!, p.state.x, p.state.z)) { this.scareAt = 0; return; }
     if (!this.scareAt) { this.scareAt = room.time + 1.5 + Math.random() * 2; return; }
-    // Niet als er iemand naast hem staat die hij dan omver zou duwen.
+    // Not when someone is standing next to it who would be knocked over.
     if (room.time < this.scareAt || [...room.players.values()].some((o) => o !== p && Math.hypot(o.state.x - p.state.x, o.state.z - p.state.z) < 2.2)) return;
     this.scareAt = 0;
     room.push(p);
   }
 
-  /** Niets te doen: ladder neerleggen en niet in de weg staan. */
+  /** Nothing to do: put the ladder down and stay out of the way. */
   private idle(): MoveInput {
     const { room, player: p } = this;
     if (p.state.ladder >= 0) return this.climbDown();
@@ -254,7 +254,7 @@ class Bot {
     return NO_INPUT;
   }
 
-  /** Tussen de rondes: bij de bus wachten. */
+  /** Between rounds: wait at the van. */
   private wait(): MoveInput {
     const { room, player: p } = this, s = p.state, x = -4.5 - p.slot * 0.7;
     this.pane = null;
@@ -274,7 +274,7 @@ export class Bots {
   private room: Room;
   constructor(room: Room) { this.room = room; }
 
-  /** Zorgt dat er precies zoveel computerspelers zijn als ingesteld, maar vrienden gaan altijd voor. */
+  /** Makes sure there are exactly as many computer players as configured, but friends always come first. */
   private sync() {
     const { room } = this, humans = room.humans;
     const want = humans ? Math.min(room.settings.bots, MAX_PLAYERS - humans) : 0;

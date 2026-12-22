@@ -1,4 +1,4 @@
-// Bewegingsregels. De server beslist; de client draait dezelfde code vooruit zodat lopen direct reageert.
+// Movement rules. The server decides; the client runs the same code ahead so walking responds instantly.
 import { SHOES_FASTER } from './gear.ts';
 import { CLIMB_SPEED, CLIMB_TOP, climbSpot } from './ladder.ts';
 import { HELD, JAIL } from './stone.ts';
@@ -12,17 +12,17 @@ const WALK = 3.6, RUN = 6.2, GRAVITY = 20, JUMP = 6.6, TURN = 14, KNOCK_DRAG = 4
 export interface MoveInput { mx: number; mz: number; run: boolean; jump: boolean }
 export interface MoveState {
   x: number; y: number; z: number; yaw: number; vy: number;
-  /** Snelheid door een duw. */
+  /** Velocity from a push. */
   kx: number; kz: number;
-  /** Seconden dat je nog omver ligt. */
+  /** Seconds you will still be on the ground. */
   stun: number;
-  /** Bovenraam van de ladder waar je op staat, of -1. */
+  /** Upstairs window of the ladder you are on, or -1. */
   ladder: number;
-  /** Je draagt een ladder: dan kun je niet rennen of springen. */
+  /** You are carrying a ladder: you cannot run or jump. */
   carry: boolean;
-  /** Door de politie vastgehouden, zie HELD. */
+  /** Held by the police, see HELD. */
   held: number;
-  /** Niveau van de schoenen uit de winkel. */
+  /** Level of the shoes from the shop. */
   shoes: number;
 }
 
@@ -34,13 +34,13 @@ export function newState(x: number, z: number): MoveState {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-/** Kortste draai van `from` naar `to`, tussen -pi en pi. */
+/** Shortest turn from `from` to `to`, between -pi and pi. */
 export function angleDelta(from: number, to: number) {
   const d = (to - from) % (Math.PI * 2);
   return d > Math.PI ? d - Math.PI * 2 : d < -Math.PI ? d + Math.PI * 2 : d;
 }
 
-/** Hoogte van het hoogste waar je op deze plek op kunt staan. */
+/** Height of the highest thing you can stand on at this spot. */
 function groundHeight(x: number, z: number, y: number) {
   let g = 0;
   for (const b of colliders) {
@@ -49,7 +49,7 @@ function groundHeight(x: number, z: number, y: number) {
   return g;
 }
 
-/** Op een ladder telt alleen naar de gevel toe (omhoog) of ervan af (omlaag). Springen is loslaten. */
+/** On a ladder only towards the wall (up) or away from it (down) counts. Jumping means letting go. */
 function climb(s: MoveState, input: MoveInput) {
   const p = panes[s.ladder]!;
   const up = clamp(input.mx * Math.sin(p.yaw) + input.mz * Math.cos(p.yaw), -1, 1);
@@ -59,7 +59,7 @@ function climb(s: MoveState, input: MoveInput) {
   if (input.jump || (s.y === 0 && up < 0)) s.ladder = -1;
 }
 
-/** In de cel kun je alleen heen en weer lopen en springen. */
+/** In the cell you can only pace back and forth and jump. */
 function pace(s: MoveState, input: MoveInput) {
   const len = Math.hypot(input.mx, input.mz), k = (len > 1 ? 1 / len : 1) * WALK * 0.6 * DT;
   if (len > 0.05) s.yaw = Math.atan2(input.mx, input.mz);
@@ -71,9 +71,9 @@ function pace(s: MoveState, input: MoveInput) {
   if (s.y === 0) s.vy = 0;
 }
 
-/** Eén vaste tijdstap; past `s` aan. */
+/** One fixed time step; modifies `s`. */
 export function step(s: MoveState, input: MoveInput) {
-  if (s.held) { if (s.held === HELD.cell) pace(s, input); return; } // anders bepaalt de politie waar je bent
+  if (s.held) { if (s.held === HELD.cell) pace(s, input); return; } // otherwise the police decide where you are
   if (s.ladder >= 0) { climb(s, input); return; }
   let { mx, mz } = input;
   const len = Math.hypot(mx, mz);
@@ -96,7 +96,7 @@ export function step(s: MoveState, input: MoveInput) {
   s.kz = Math.abs(s.kz) < 0.05 ? 0 : s.kz * drag;
   s.stun = Math.max(0, s.stun - DT);
 
-  // Verticaal vóór de botsingen: zo land je niet een tik te laat op een heg of auto.
+  // Vertical before the collisions: that way you do not land on a hedge or car one tick too late.
   const prevY = s.y;
   s.vy -= GRAVITY * DT;
   s.y += s.vy * DT;

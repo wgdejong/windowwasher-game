@@ -1,6 +1,6 @@
 {
   "name": "windowwasher",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
     "build": "vite build",
     "start": "vite build && node server/main.ts",
     "start:online": "vite build && node server/main.ts --online",
-    "wachtwoord": "node server/wachtwoord.ts",
+    "password": "node server/password.ts",
     "installer": "node windows/installer.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/*.test.ts\""

@@ -1,4 +1,4 @@
-// Verrassingen tijdens een ronde: storm, hittegolf, een vogelplaag of een spoedklus.
+// Surprises during a round: a storm, a heatwave, a bird invasion or a rush job.
 import { PAY } from '../shared/gear.ts';
 import { DT } from '../shared/movement.ts';
 import type { EventKind } from '../shared/protocol.ts';
@@ -6,11 +6,11 @@ import { houses, inFront, panes } from '../shared/street.ts';
 import { dryOut, workLeft } from '../shared/wash.ts';
 import type { Room } from './room.ts';
 
-const LASTS: Record<EventKind, number> = { storm: 45, hitte: 50, vogels: 50, spoed: 120 };
-/** Zo lang mag een gesopt raam in de hitte blijven liggen. */
+const LASTS: Record<EventKind, number> = { storm: 45, heat: 50, birds: 50, rush: 120 };
+/** How long a soaped window may be left in the heat. */
 const DRY = 7;
 const GUST_EVERY = 3.5;
-/** Regen vult de emmer: zoveel deel per seconde. */
+/** Rain fills the bucket: this fraction per second. */
 const RAIN = 0.03;
 
 export class Events {
@@ -42,14 +42,14 @@ export class Events {
     return n;
   }
 
-  /** Welke verrassingen nu zin hebben. */
+  /** Which surprises make sense right now. */
   private options(): { kind: EventKind; house: number }[] {
     const { round, time } = this.room, left = round.endsAt - time, list: { kind: EventKind; house: number }[] = [];
-    if (left > 30) list.push({ kind: 'storm', house: -1 }, { kind: 'hitte', house: -1 });
-    if (left > 40 && round.cells.some((c) => c && workLeft(c) === 0)) list.push({ kind: 'vogels', house: -1 });
-    if (left > LASTS.spoed) {
+    if (left > 30) list.push({ kind: 'storm', house: -1 }, { kind: 'heat', house: -1 });
+    if (left > 40 && round.cells.some((c) => c && workLeft(c) === 0)) list.push({ kind: 'birds', house: -1 });
+    if (left > LASTS.rush) {
       const jobs = houses.filter((h) => this.dirtyIn(h.id) >= 2);
-      if (jobs.length) list.push({ kind: 'spoed', house: jobs[Math.floor(this.random() * jobs.length)]!.id });
+      if (jobs.length) list.push({ kind: 'rush', house: jobs[Math.floor(this.random() * jobs.length)]!.id });
     }
     const fresh = list.filter((o) => o.kind !== this.last);
     return fresh.length ? fresh : list;
@@ -64,7 +64,7 @@ export class Events {
     this.last = pick.kind;
     this.gustAt = time + 2;
     this.wind = this.random() * Math.PI * 2;
-    if (pick.kind === 'vogels') this.room.mishaps.hurry();
+    if (pick.kind === 'birds') this.room.mishaps.hurry();
     this.room.broadcast(this.msg('begin'));
     return true;
   }
@@ -76,9 +76,9 @@ export class Events {
     this.room.broadcast(m);
   }
 
-  /** De ronde is klaar; was het laatste raam van de spoedklus, dan telt die nog mee. */
+  /** The round is over; if the last window belonged to the rush job, it still counts. */
   finish() {
-    if (this.now?.kind !== 'spoed') { this.stop(); return; }
+    if (this.now?.kind !== 'rush') { this.stop(); return; }
     const won = !this.dirtyIn(this.now.house);
     if (won) this.room.earn(PAY.rush);
     this.stop(won ? 'won' : 'end');
@@ -89,10 +89,10 @@ export class Events {
     if (!round.playing || !room.settings.mishaps) { this.stop(); return; }
     if (!this.now) { if (time >= this.nextAt) this.start(); return; }
     const { kind, until, house } = this.now;
-    if (kind === 'spoed' && !this.dirtyIn(house)) { room.earn(PAY.rush); this.stop('won'); return; }
-    if (time >= until) { this.stop(kind === 'spoed' ? 'lost' : 'end'); return; }
+    if (kind === 'rush' && !this.dirtyIn(house)) { room.earn(PAY.rush); this.stop('won'); return; }
+    if (time >= until) { this.stop(kind === 'rush' ? 'lost' : 'end'); return; }
     if (kind === 'storm') this.storm();
-    if (kind === 'hitte' && time >= this.dryAt) this.dry();
+    if (kind === 'heat' && time >= this.dryAt) this.dry();
   }
 
   private storm() {
@@ -103,7 +103,7 @@ export class Events {
     const a = this.wind + (this.random() - 0.5), x = Math.sin(a), z = Math.cos(a);
     for (const { state: s, wash } of room.players.values()) {
       if (s.held || s.ladder >= 0 || s.stun > 0 || wash >= 0) continue;
-      // Met een ladder vang je veel meer wind.
+      // With a ladder you catch much more wind.
       const force = s.carry ? 7 : 3.5;
       s.kx += x * force;
       s.kz += z * force;

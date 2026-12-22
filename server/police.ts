@@ -1,4 +1,4 @@
-// Wie een ruit ingooit, wordt opgehaald: de politieauto komt, een agent pakt je op en je zit even vast.
+// Anyone who breaks a window gets picked up: the police car arrives, an officer arrests you and you are locked up for a while.
 import { angleDelta, DT, step, type MoveState, newState } from '../shared/movement.ts';
 import { PAY } from '../shared/gear.ts';
 import { freeSpot, HELD, JAIL, REPAIR, SENTENCE, stoneNear, throwStone } from '../shared/stone.ts';
@@ -7,11 +7,11 @@ import type { Player, Room } from './room.ts';
 import { Walker } from './route.ts';
 
 const TOP_SPEED = 16, STOP_BEFORE = 2.9;
-/** Waar de oprit van de garage op het rondje uitkomt, en hoeveel meter verderop de auto midden op de weg rijdt. */
+/** Where the garage driveway meets the loop, and how many metres further the car is in the middle of the road. */
 const EXIT = turn(STATION.k, STATION.garage, 0), GATE = ringOf(EXIT.x, EXIT.z).s, MERGE = 4;
 const STRAIGHT = 9, DRIVEWAY = STRAIGHT + 6;
 
-/** Van binnen in de garage (0) tot op de weg (DRIVEWAY). `dir` is de kant waar hij op draait. */
+/** From inside the garage (0) to the road (DRIVEWAY). `dir` is the way it turns. */
 function driveway(d: number, dir: number): Wall {
   const k = STATION.k, a = STATION.garage;
   if (d < STRAIGHT) return { ...turn(k, a, -13 + d), yaw: turnYaw(k) };
@@ -20,7 +20,7 @@ function driveway(d: number, dir: number): Wall {
 }
 const CHASE_TIME = 14, CHASE_MAX = 25, LEAD_TIME = 10;
 
-/** `s` is de plek op het rondje, `d` die op de oprit. */
+/** `s` is the position on the loop, `d` the one on the driveway. */
 interface Car { x: number; z: number; yaw: number; s: number; d: number; dir: 1 | -1; v: number; phase: 'out' | 'come' | 'chase' | 'lead' | 'go' | 'in'; target: number; side: number; since: number }
 
 export class Police {
@@ -30,15 +30,15 @@ export class Police {
   cop: { state: MoveState; walker: Walker } | null = null;
   private flying: { by: number; w: number; u: number; v: number; at: number }[] = [];
   private release = new Map<number, number>();
-  /** Wie tijdens zijn straf de pagina ververst, op naam: hoeveel seconden hij nog moet zitten en tot wanneer we dat onthouden. */
+  /** Anyone who refreshes the page while serving time, by name: how many seconds are left and until when we remember it. */
   private escaped = new Map<string, { left: number; until: number }>();
   private room: Room;
 
   constructor(room: Room) { this.room = room; }
 
-  // ---------- Stenen en ruiten ----------
+  // ---------- Stones and panes ----------
 
-  /** Eén knop: een steen pakken, of gooien wat je vasthebt. */
+  /** One button: pick up a stone, or throw what you are holding. */
   stone(p: Player, yaw: number, pitch: number) {
     const { room } = this, s = p.state;
     if (s.held || s.stun > 0 || s.carry || s.ladder >= 0 || p.wash >= 0) return;
@@ -52,10 +52,10 @@ export class Police {
 
   brokenMsg() { return { t: 'broken' as const, l: [...this.broken].map(([w, b]): [number, number, number] => [w, b.u, b.v]) }; }
 
-  /** Een spons in zijn gezicht: de agent moet even bijkomen. */
+  /** A sponge in the face: the officer needs a moment to recover. */
   splash() { if (this.car?.phase === 'chase' && this.cop) this.cop.state.stun = 1.4; }
 
-  /** Nieuwe ronde: alles weer heel. */
+  /** New round: everything is whole again. */
   repairAll() {
     if (!this.broken.size) return;
     this.broken.clear();
@@ -72,7 +72,7 @@ export class Police {
       for (const p of room.players.values()) if (p.wash === f.w) p.wash = -1;
       const by = room.players.get(f.by);
       if (!by) continue;
-      room.onEvent(`${by.name} gooit een ruit in`);
+      room.onEvent(`${by.name} broke a window`);
       room.earn(PAY.glass);
       if (room.round.playing) room.round.row(by).glass++;
       room.residents.angry(f.w);
@@ -83,7 +83,7 @@ export class Police {
     if (changed) room.broadcast(this.brokenMsg());
   }
 
-  // ---------- Politie ----------
+  // ---------- Police ----------
 
   tick() {
     this.tickGlass();
@@ -106,21 +106,21 @@ export class Police {
   private say(e: 'come' | 'arrest' | 'drive' | 'free', id: number) { this.room.broadcast({ t: 'police', e, id }); }
   private phase(car: Car, phase: Car['phase']) { car.phase = phase; car.since = this.room.time; }
 
-  /** Zet de auto op zijn plek; draaien gaat vloeiend, zodat keren een slipbocht wordt. */
+  /** Puts the car in place; turning is smooth, so a U-turn becomes a skid. */
   private place(car: Car, at: Wall, flip: number) {
     car.x = at.x;
     car.z = at.z;
     car.yaw = angleDelta(0, car.yaw + Math.max(-8 * DT, Math.min(8 * DT, angleDelta(car.yaw, at.yaw + flip))));
   }
 
-  /** Rijdt `left` meter vooruit over het rondje en remt netjes af; geeft true als hij er is. */
+  /** Drives `left` metres along the loop and brakes neatly; returns true once it has arrived. */
   private drive(car: Car, left: number) {
     if (left < 0.15) { car.v = 0; return true; }
     const corner = Math.max(0, toCorner(car.s) - 3);
     car.v = Math.min(TOP_SPEED, car.v + 13 * DT, Math.sqrt(2 * 12 * left), Math.sqrt(81 + 2 * 12 * corner));
     car.s = (car.s + car.dir * Math.min(left, car.v * DT) + RING) % RING;
     this.place(car, ringAt(car.s), car.dir > 0 ? 0 : Math.PI);
-    // Wie op de rijbaan blijft staan, rolt over de motorkap.
+    // Anyone who stays on the road rolls over the bonnet.
     if (car.v > 4) {
       for (const p of this.room.players.values()) {
         const { x, y, z } = p.state, { right, out } = relative(car, x, z);
@@ -146,7 +146,7 @@ export class Police {
       if (target) this.phase(car, 'come'); else this.home(car);
     } else if (car.phase === 'come') {
       const { s } = ringOf(target!.state.x, target!.state.z), ahead = ringAhead(car.s, s, car.dir);
-      // Is de dader er al achterlangs geglipt, dan stopt hij hier.
+      // If the culprit has already slipped past behind it, it stops here.
       if (!this.drive(car, ahead > RING / 2 ? 0 : Math.max(0, ahead - STOP_BEFORE))) return;
       car.side = relative(car, target!.state.x, target!.state.z).right < 0 ? -1 : 1;
       const at = this.door(car);
@@ -154,7 +154,7 @@ export class Police {
       this.phase(car, 'chase');
     } else if (car.phase === 'chase') {
       const s = this.cop!.state, o = target!.state;
-      // Net iets sneller dan jij, en na een tijdje is hij het zat.
+      // Just a bit faster than you, and after a while he has had enough.
       const steps = since > CHASE_TIME ? 2 : Math.floor(since * 10) % 3 ? 1 : 2;
       for (let i = 0; i < steps; i++) step(s, this.cop!.walker.to(s, o.x, o.z, true));
       if ((s.stun <= 0 && Math.hypot(o.x - s.x, o.z - s.z) < (o.y > 0.6 ? 1.6 : 1.1)) || since > CHASE_MAX) this.arrest(car, target!);
@@ -188,10 +188,10 @@ export class Police {
     }
   }
 
-  /** Naast het portier aan de kant van de dader. */
+  /** Next to the car door on the culprit's side. */
   private door(car: Car) { return inFront(car, car.side * 1.4, 0); }
 
-  /** Terug naar het bureau, langs de kortste kant. */
+  /** Back to the station, along the shortest side. */
   private home(car: Car) {
     this.cop = null;
     const far = (dir: 1 | -1) => ringAhead(car.s, GATE - dir * MERGE, dir);

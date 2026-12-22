@@ -1,11 +1,11 @@
-// Bewoners: ze zwaaien en mopperen, geven soms fooi, en zwaaien het raam open terwijl jij ervoor op de ladder staat.
+// Residents: they wave and grumble, sometimes tip, and swing the window open while you are in front of it on the ladder.
 import { PAY } from '../shared/gear.ts';
 import type { ResidentAct } from '../shared/protocol.ts';
 import { panes } from '../shared/street.ts';
 import { workLeft } from '../shared/wash.ts';
 import type { Player, Room } from './room.ts';
 
-/** Zoveel seconden na de waarschuwing zwaait het raam open. */
+/** The window swings open this many seconds after the warning. */
 export const AIR_WAIT = 3;
 const TIP_CHANCE = 0.3;
 
@@ -23,7 +23,7 @@ export class Residents {
     this.chatAt = this.room.time + 8 + this.random() * 6;
   }
   private say(w: number, e: ResidentAct) { this.room.broadcast({ t: 'resident', w, e, n: Math.floor(this.random() * 100) }); }
-  /** Hoog genoeg op de ladder om het raam tegen je neus te krijgen. */
+  /** High enough on the ladder to get the window in your face. */
   private high(p: Player) { return p.state.ladder >= 0 && p.state.y > 1.4; }
 
   tick() {
@@ -61,13 +61,13 @@ export class Residents {
     this.say(w.index, dirty && time - round.startedAt > 60 ? 'grump' : 'wave');
   }
 
-  /** Een raam is schoon: soms levert dat iets extra's op. */
+  /** A window is clean: sometimes that earns something extra. */
   cleaned(w: number, by: Player) {
     if (by.bot || this.random() >= TIP_CHANCE) return;
     this.room.earn(PAY.tip);
     this.say(w, 'tip');
   }
-  /** Iemand anders in het huis komt kijken wie dat deed. */
+  /** Someone else in the house comes to see who did that. */
   angry(w: number) {
     const o = panes.find((p) => p.house === panes[w]!.house && p.index !== w && !this.room.police.broken.has(p.index));
     if (o) this.say(o.index, 'angry');

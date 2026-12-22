@@ -1,5 +1,5 @@
-// Icoontje bij de klok: start de server onzichtbaar, toont de status en sluit hem netjes af.
-// Opnieuw maken na een wijziging: zie "Icoontje bij de klok" in README.md.
+// Tray icon: starts the server invisibly, shows its status and shuts it down cleanly.
+// To rebuild after a change: see "Tray icon" in README.md.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -24,7 +24,7 @@ public class Tray : ApplicationContext {
   enum State { Starting, Running, Stopped }
 
   readonly string root, node, port, dataDir, logFile;
-  /** Geïnstalleerd met de installer: Node en de spelpagina zitten er dan al bij. */
+  /** Installed with the installer: Node and the game page are already included. */
   readonly bool installed;
   readonly object logLock = new object();
   readonly Control ui = new Control();
@@ -34,7 +34,7 @@ public class Tray : ApplicationContext {
   readonly ToolStripMenuItem manage, restart;
   public readonly ContextMenuStrip Menu = new ContextMenuStrip();
 
-  Process server; // de bouwstap of de server zelf
+  Process server; // the build step or the server itself
   State state;
   int online;
   bool asking, closing, welcome;
@@ -55,7 +55,7 @@ public class Tray : ApplicationContext {
     bool first;
     using (new Mutex(true, "Windowwasher-" + Port, out first)) {
       if (!first) {
-        MessageBox.Show("Windowwasher draait al. Je vindt het icoontje rechtsonder bij de klok, soms achter het pijltje ^.", "Windowwasher", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        MessageBox.Show("Windowwasher is already running. You will find its icon in the bottom right next to the clock, sometimes behind the ^ arrow.", "Windowwasher", MessageBoxButtons.OK, MessageBoxIcon.Information);
         return;
       }
       Application.Run(new Tray(AppDomain.CurrentDomain.BaseDirectory));
@@ -69,32 +69,33 @@ public class Tray : ApplicationContext {
     string system = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"nodejs\node.exe");
     installed = File.Exists(own);
     node = installed ? own : File.Exists(system) ? system : "node.exe";
-    // De programmamap is na installatie alleen-lezen. Los bewaard overleven je spelers ook een update.
+    // After installation the program folder is read-only. Stored separately, your players also survive an update.
     dataDir = Environment.GetEnvironmentVariable("DATA_DIR") ?? (installed
       ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Windowwasher")
       : Path.Combine(root, "data"));
     logFile = Path.Combine(installed ? dataDir : root, "server.log");
     Directory.CreateDirectory(dataDir);
     ui.CreateControl();
-    GC.KeepAlive(ui.Handle); // maakt het venster echt aan, zodat BeginInvoke werkt
+    GC.KeepAlive(ui.Handle); // actually creates the window, so BeginInvoke works
 
-    manage = new ToolStripMenuItem("Beheer openen", null, delegate { Open("http://localhost:" + port + "/beheer"); });
-    restart = new ToolStripMenuItem("Server opnieuw starten", null, delegate { if (Sure("opnieuw starten")) { StopServer(); StartServer(); } });
-    var password = new ToolStripMenuItem("Wachtwoord wijzigen\u2026", null, delegate { AskPassword(false); });
+    manage = new ToolStripMenuItem("Open admin page", null, delegate { Open("http://localhost:" + port + "/admin"); });
+    restart = new ToolStripMenuItem("Restart server", null, delegate { if (Sure("restart")) { StopServer(); StartServer(); } });
+    var password = new ToolStripMenuItem("Change password\u2026", null, delegate { AskPassword(false); });
     Menu.Items.AddRange(new ToolStripItem[] {
       status, players, round, new ToolStripSeparator(),
-      manage, new ToolStripMenuItem("Logboek openen", null, delegate { Open(logFile); }), password, restart, new ToolStripSeparator(),
-      new ToolStripMenuItem("Server afsluiten", null, delegate { if (Sure("afsluiten")) Quit(); }),
+      manage, new ToolStripMenuItem("Open log", null, delegate { Open(logFile); }), password, restart, new ToolStripSeparator(),
+      new ToolStripMenuItem("Shut down server", null, delegate { if (Sure("shut it down")) Quit(); }),
     });
     Menu.Opening += delegate { Ask(); };
     icon.ContextMenuStrip = Menu;
-    // Ook met de linkermuisknop, want dat probeert iedereen eerst.
+    // Also with the left mouse button, because that is what everyone tries first.
     icon.MouseUp += (s, e) => {
       if (e.Button == MouseButtons.Left) typeof(NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(icon, null);
     };
     timer.Tick += delegate { Ask(); };
     icon.Visible = true;
-    if (!File.Exists(Path.Combine(dataDir, "beheer.json"))) welcome = AskPassword(true);
+    // beheer.json is the name used up to version 1.1; the server renames it.
+    if (!File.Exists(Path.Combine(dataDir, "admin.json")) && !File.Exists(Path.Combine(dataDir, "beheer.json"))) welcome = AskPassword(true);
     StartServer();
     timer.Start();
   }
@@ -105,9 +106,9 @@ public class Tray : ApplicationContext {
     lastError = "";
     online = 0;
     try { File.WriteAllText(logFile, "", Encoding.UTF8); } catch (IOException) { }
-    Show(State.Starting, "Server start op\u2026");
+    Show(State.Starting, "Server is starting\u2026");
     if (installed) { Launch("server/main.ts --online --tray", delegate { Failed(); }); return; }
-    // Eerst de spelpagina bouwen, daarna pas de server: die leest alles bij het starten in.
+    // Build the game page first, and only then start the server: it reads everything at startup.
     Launch("node_modules/vite/bin/vite.js build", ok => {
       if (ok) Launch("server/main.ts --online --tray", delegate { Failed(); });
       else Failed();
@@ -131,7 +132,7 @@ public class Tray : ApplicationContext {
     p.OutputDataReceived += (s, e) => Log(e.Data);
     p.ErrorDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data) && lastError == "") lastError = e.Data.Trim(); Log(e.Data); };
     p.Exited += delegate {
-      p.WaitForExit(); // eerst alle uitvoer binnen
+      p.WaitForExit(); // first receive all output
       bool ok = p.ExitCode == 0;
       ui.BeginInvoke((Action)(() => { if (server == p) { server = null; done(ok); } }));
     };
@@ -142,12 +143,12 @@ public class Tray : ApplicationContext {
       p.BeginErrorReadLine();
     } catch (System.ComponentModel.Win32Exception) {
       server = null;
-      lastError = "Node.js is niet gevonden. Installeer Node.js opnieuw.";
+      lastError = "Node.js was not found. Please reinstall Node.js.";
       Failed();
     }
   }
 
-  /** De server stopt zelf zodra zijn invoer dichtgaat. Dat gebeurt ook als dit programma wegvalt. */
+  /** The server stops by itself when its input closes. That also happens if this program disappears. */
   void StopServer() {
     var p = server;
     server = null;
@@ -159,10 +160,10 @@ public class Tray : ApplicationContext {
   }
 
   void Failed() {
-    Show(State.Stopped, "Server is gestopt");
-    if (lastError == "") lastError = "Kijk in het logboek wat er misging.";
+    Show(State.Stopped, "Server has stopped");
+    if (lastError == "") lastError = "Check the log to see what went wrong.";
     players.Text = lastError.Length > 90 ? lastError.Substring(0, 89) + "\u2026" : lastError;
-    icon.ShowBalloonTip(8000, "Windowwasher is gestopt", lastError.Length > 200 ? lastError.Substring(0, 200) : lastError, ToolTipIcon.Warning);
+    icon.ShowBalloonTip(8000, "Windowwasher has stopped", lastError.Length > 200 ? lastError.Substring(0, 200) : lastError, ToolTipIcon.Warning);
   }
 
   public void Quit() {
@@ -177,21 +178,21 @@ public class Tray : ApplicationContext {
 
   bool Sure(string what) {
     if (state != State.Running || online == 0) return true;
-    string who = online == 1 ? "Er is nog 1 speler online" : "Er zijn nog " + online + " spelers online";
-    return MessageBox.Show(who + ". Toch " + what + "?", "Windowwasher", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    string who = online == 1 ? "There is still 1 player online" : "There are still " + online + " players online";
+    return MessageBox.Show(who + ". Do you still want to " + what + "?", "Windowwasher", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
   }
 
-  // ---------- Wachtwoord ----------
+  // ---------- Password ----------
 
-  /** Vraagt een nieuw beheerderswachtwoord; true als het is ingesteld. */
+  /** Asks for a new admin password; true when it has been set. */
   bool AskPassword(bool first) {
     using (var form = new PasswordForm(first, SetPassword)) return form.ShowDialog() == DialogResult.OK;
   }
 
-  /** Geeft null als het gelukt is, anders de foutmelding. */
+  /** Returns null on success, otherwise the error message. */
   public string SetPassword(string password) {
     try {
-      using (var p = Prepare("server/wachtwoord.ts")) {
+      using (var p = Prepare("server/password.ts")) {
         p.Start();
         byte[] text = new UTF8Encoding(false).GetBytes(password + "\n" + password + "\n");
         p.StandardInput.BaseStream.Write(text, 0, text.Length);
@@ -201,7 +202,7 @@ public class Tray : ApplicationContext {
         p.WaitForExit();
         return p.ExitCode == 0 ? null : error;
       }
-    } catch (Exception e) { return "Het wachtwoord kon niet worden opgeslagen: " + e.Message; }
+    } catch (Exception e) { return "The password could not be saved: " + e.Message; }
   }
 
   // ---------- Status ----------
@@ -223,9 +224,9 @@ public class Tray : ApplicationContext {
       ui.BeginInvoke((Action)(() => {
         asking = false;
         if (closing || server != p) return;
-        // Alleen onze eigen server telt, niet een andere die toevallig deze poort heeft.
+        // Only our own server counts, not another one that happens to use this port.
         if (s != null && Convert.ToInt32(s["pid"]) == p.Id) Update(s);
-        else if (state == State.Running) Show(State.Starting, "Server reageert niet");
+        else if (state == State.Running) Show(State.Starting, "Server is not responding");
       }));
     });
   }
@@ -234,13 +235,13 @@ public class Tray : ApplicationContext {
     var names = new List<string>();
     foreach (object n in (System.Collections.IEnumerable)s["players"]) names.Add(((string)n).Replace("&", "&&"));
     online = names.Count;
-    if (welcome) { welcome = false; manage.PerformClick(); } // eerste keer: meteen naar het beheer
-    Show(State.Running, "Server draait: " + online + " van " + s["max"] + " spelers online");
-    players.Text = online == 0 ? "Er is nog niemand" : "Spelers: " + string.Join(", ", names.ToArray());
+    if (welcome) { welcome = false; manage.PerformClick(); } // first time: go straight to the admin page
+    Show(State.Running, "Server running: " + online + " of " + s["max"] + " players online");
+    players.Text = online == 0 ? "Nobody is here yet" : "Players: " + string.Join(", ", names.ToArray());
     var r = s["round"] as Dictionary<string, object>;
-    if (r == null) { round.Text = "Geen ronde bezig"; return; }
+    if (r == null) { round.Text = "No round in progress"; return; }
     int left = Convert.ToInt32(r["left"]);
-    round.Text = string.Format("Ronde: {0}% schoon, nog {1}:{2:00}", r["percent"], left / 60, left % 60);
+    round.Text = string.Format("Round: {0}% clean, {1}:{2:00} left", r["percent"], left / 60, left % 60);
   }
 
   State? drawn;
@@ -259,12 +260,12 @@ public class Tray : ApplicationContext {
     if (old != null) { DestroyIcon(old.Handle); old.Dispose(); }
   }
 
-  /** Het raam met een gekleurd bolletje: groen draait, oranje start op, rood gestopt. */
+  /** The window with a coloured dot: green is running, orange is starting, red has stopped. */
   Icon Draw(State s) {
     int n = SystemInformation.SmallIconSize.Width;
     using (var b = new Bitmap(n, n))
     using (var g = Graphics.FromImage(b)) {
-      // Het eerste plaatje in het .ico-bestand is een gewone PNG van 256 bij 256.
+      // The first image in the .ico file is a plain 256 by 256 PNG.
       byte[] ico = File.ReadAllBytes(Path.Combine(root, "Windowwasher.ico"));
       using (var png = new MemoryStream(ico, BitConverter.ToInt32(ico, 18), BitConverter.ToInt32(ico, 14))) using (var img = new Bitmap(png)) {
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
@@ -280,7 +281,7 @@ public class Tray : ApplicationContext {
     }
   }
 
-  // ---------- Hulpjes ----------
+  // ---------- Helpers ----------
 
   void Log(string line) {
     if (line == null) return;
@@ -312,22 +313,22 @@ public class PasswordForm : Form {
     var error = label("");
     error.ForeColor = Color.Firebrick;
     error.Visible = false;
-    var ok = new Button { Text = "Opslaan", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
-    var cancel = new Button { Text = first ? "Later" : "Annuleren", AutoSize = true, Padding = new Padding(8, 2, 8, 2), DialogResult = DialogResult.Cancel };
+    var ok = new Button { Text = "Save", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+    var cancel = new Button { Text = first ? "Later" : "Cancel", AutoSize = true, Padding = new Padding(8, 2, 8, 2), DialogResult = DialogResult.Cancel };
     var row = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 12, 0, 0) };
     row.Controls.AddRange(new Control[] { ok, cancel });
     box.Controls.AddRange(new Control[] {
       label(first
-        ? "Welkom! Kies een wachtwoord voor de beheerpagina. Daar maak je de links waarmee je vrienden meespelen."
-        : "Kies een nieuw wachtwoord voor de beheerpagina. De links van je vrienden blijven werken."),
-      label("Wachtwoord (minstens 12 tekens)"), one, label("Nog een keer"), two, error, row,
+        ? "Welcome! Choose a password for the admin page. That is where you create the links your friends use to join."
+        : "Choose a new password for the admin page. Your friends' links will keep working."),
+      label("Password (at least 12 characters)"), one, label("Once more"), two, error, row,
     });
     Controls.Add(box);
     AcceptButton = ok;
     CancelButton = cancel;
 
     ok.Click += delegate {
-      string problem = one.Text.Length < 12 ? "Gebruik minstens 12 tekens." : one.Text != two.Text ? "De wachtwoorden zijn niet gelijk." : save(one.Text);
+      string problem = one.Text.Length < 12 ? "Use at least 12 characters." : one.Text != two.Text ? "The passwords do not match." : save(one.Text);
       if (problem == null) { DialogResult = DialogResult.OK; return; }
       error.Text = problem;
       error.Visible = true;

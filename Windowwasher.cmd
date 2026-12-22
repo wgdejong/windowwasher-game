@@ -1,9 +1,9 @@
 @echo off
-rem Start Windowwasher voor jou en je vrienden. Sluit dit venster om te stoppen.
+rem Starts Windowwasher for you and your friends. Close this window to stop.
 title Windowwasher server
 cd /d "%~dp0"
 set "PATH=%ProgramFiles%\nodejs;%PATH%"
 call npm.cmd run start:online
 echo.
-echo De server is gestopt. Staat hierboven een foutmelding, lees die dan eerst.
+echo The server has stopped. If there is an error message above, read that first.
 pause

@@ -17,7 +17,7 @@ function hold(room: Room, p: Player, ticks: number, mx: number, mz: number, jump
   for (let i = 0; i < ticks; i++) { room.input(p, ++seq, { mx, mz, run: false, jump }); room.tick(); }
 }
 const upperDirty = (room: Room) => panes.find((p) => !p.ground && room.round.cells[p.index])!;
-/** Omhoog (of omlaag) op de ladder onder dit raam. */
+/** Up (or down) the ladder below this window. */
 const up = (w: Pane, k = 1): [number, number] => [Math.sin(w.yaw) * k, Math.cos(w.yaw) * k];
 function placeAt(room: Room, p: Player, w: Pane) {
   at(p, room.ladders[0]!.x, room.ladders[0]!.z);
@@ -27,28 +27,28 @@ function placeAt(room: Room, p: Player, w: Pane) {
   room.ladder(p, 'place');
 }
 
-test('onder elk bovenraam past een ladder en kun je staan', () => {
+test('a ladder fits below every upstairs window and you can stand there', () => {
   for (const p of panes.filter((q) => !q.ground)) {
     const f = ladderFoot(p);
     assert.equal(upperPaneAt(f.x, 0, f.z), p);
-    assert.ok(!colliders.some((b) => f.x > b.minX - RADIUS && f.x < b.maxX + RADIUS && f.z > b.minZ - RADIUS && f.z < b.maxZ + RADIUS), `raam ${p.index}`);
+    assert.ok(!colliders.some((b) => f.x > b.minX - RADIUS && f.x < b.maxX + RADIUS && f.z > b.minZ - RADIUS && f.z < b.maxZ + RADIUS), `window ${p.index}`);
   }
   for (let n = 2; n <= 6; n++) assert.ok(ladderCount(n) < n);
   assert.equal(ladderCount(1), 1);
 });
 
-test('ladder pakken, dragen, neerzetten, beklimmen, zemen en weer afdalen', () => {
+test('picking up, carrying, placing and climbing a ladder, washing, and climbing down again', () => {
   const { room, players: [p] } = setup(1);
   const w = upperDirty(room);
   room.wash(p!, w.index);
-  assert.equal(p!.wash, -1, 'zonder ladder kom je er niet bij');
+  assert.equal(p!.wash, -1, 'you cannot reach it without a ladder');
   placeAt(room, p!, w);
   assert.deepEqual([room.ladders[0]!.by, room.ladders[0]!.pane, p!.state.carry], [0, w.index, false]);
 
   room.ladder(p!, 'climb');
   assert.equal(p!.state.ladder, w.index);
   room.wash(p!, w.index);
-  assert.equal(p!.wash, -1, 'onderaan de ladder kun je nog niet zemen');
+  assert.equal(p!.wash, -1, 'at the bottom of the ladder you cannot wash yet');
   hold(room, p!, 60, ...up(w));
   assert.equal(p!.state.y, CLIMB_TOP);
   room.wash(p!, w.index);
@@ -62,7 +62,7 @@ test('ladder pakken, dragen, neerzetten, beklimmen, zemen en weer afdalen', () =
   assert.deepEqual([p!.state.ladder, p!.state.y], [-1, 0]);
 });
 
-test('loslaten laat je vallen tot op de grond', () => {
+test('letting go makes you fall to the ground', () => {
   const { room, players: [p] } = setup(1);
   const w = upperDirty(room);
   placeAt(room, p!, w);
@@ -74,7 +74,7 @@ test('loslaten laat je vallen tot op de grond', () => {
   assert.equal(p!.state.y, 0);
 });
 
-test('een ladder is voor één: niet samen klimmen en niet onder iemand weghalen', () => {
+test('a ladder is for one: no climbing together and no taking it from under someone', () => {
   const { room, players: [a, b] } = setup(2);
   const w = upperDirty(room);
   placeAt(room, a!, w);
@@ -85,7 +85,7 @@ test('een ladder is voor één: niet samen klimmen en niet onder iemand weghalen
   assert.deepEqual([b!.state.ladder, b!.state.carry, room.ladders[0]!.pane], [-1, false, w.index]);
 });
 
-test('van onderaf duwen schudt iemand van de ladder en hij blijft niet in de gevel hangen', () => {
+test('pushing from below shakes someone off the ladder and they do not get stuck in the wall', () => {
   const { room, players: [a, b] } = setup(2);
   const w = upperDirty(room);
   placeAt(room, a!, w);
@@ -101,7 +101,7 @@ test('van onderaf duwen schudt iemand van de ladder en hij blijft niet in de gev
   assert.equal(a!.state.stun, 0);
 });
 
-test('snel draaien met een ladder maait anderen omver, rustig lopen niet', () => {
+test('turning quickly with a ladder knocks others over, walking calmly does not', () => {
   const { room, players: [a, b] } = setup(2);
   at(a!, room.ladders[0]!.x, room.ladders[0]!.z);
   room.ladder(a!, 'take');
@@ -109,13 +109,13 @@ test('snel draaien met een ladder maait anderen omver, rustig lopen niet', () =>
   at(b!, -18.6, 0);
   a!.lastYaw = 0;
   hold(room, a!, 5, 0, 1);
-  assert.equal(b!.state.stun, 0, 'rechtdoor lopen');
+  assert.equal(b!.state.stun, 0, 'walking straight ahead');
   at(a!, -20, 0, 0);
   hold(room, a!, 5, 1, 0);
-  assert.ok(b!.state.stun > 0, 'draaien');
+  assert.ok(b!.state.stun > 0, 'turning');
 });
 
-test('een drager laat de ladder vallen als hij wordt geduwd of weggaat', () => {
+test('a carrier drops the ladder when pushed or when leaving', () => {
   const { room, players: [a, b] } = setup(2);
   at(a!, room.ladders[0]!.x, room.ladders[0]!.z);
   room.ladder(a!, 'take');
@@ -131,7 +131,7 @@ test('een drager laat de ladder vallen als hij wordt geduwd of weggaat', () => {
   assert.equal(room.ladders[0]!.by, 0);
 });
 
-test('met een ladder kun je niet rennen, en een ronde opnieuw starten zet alles terug', () => {
+test('you cannot run with a ladder, and restarting a round resets everything', () => {
   const { room, players: [p] } = setup(1);
   at(p!, room.ladders[0]!.x, room.ladders[0]!.z);
   room.ladder(p!, 'take');

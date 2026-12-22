@@ -7,7 +7,7 @@ import type { ServerMsg } from '../shared/protocol.ts';
 import { Room, type Player } from '../server/room.ts';
 import { plan } from '../server/round.ts';
 
-/** Rijen heen en weer over het hele raam. */
+/** Rows back and forth across the whole window. */
 function* sweep(p: Pane): Generator<Segment> {
   for (let y = 0.1; y < p.h; y += 0.15) {
     for (let x = 0; x < p.w; x += 0.2) yield [x, Math.min(y, p.h), Math.min(x + 0.2, p.w), Math.min(y, p.h)];
@@ -16,13 +16,13 @@ function* sweep(p: Pane): Generator<Segment> {
 
 function setup(n: number) {
   const room = new Room();
-  room.settings.mishaps = false; // toeval hoort hier niet thuis; zie mishap.test.ts
+  room.settings.mishaps = false; // chance has no place here; see mishap.test.ts
   const msgs: ServerMsg[] = [];
   const players = Array.from({ length: n }, (_, i) => room.join(`P${i}`, i, (m) => { if (i === 0) msgs.push(structuredClone(m)); }));
   return { room, msgs, players };
 }
 function standAt(room: Room, p: Player, w: Pane) {
-  // Voor een bovenraam: meteen boven op een ladder.
+  // For an upstairs window: straight to the top of a ladder.
   const at = w.ground ? { y: 0, ...inFront(w, 0, 1), ladder: -1 } : { y: CLIMB_TOP, ...climbSpot(w, CLIMB_TOP), ladder: w.index };
   Object.assign(p.state, { ...at, vy: 0, kx: 0, kz: 0, stun: 0 });
   room.wash(p, w.index);
@@ -38,7 +38,7 @@ function cover(room: Room, p: Player, w: Pane, tool: Tool) {
   }
 }
 
-test('elk raam is eerst vuil, dan gesopt, dan schoon; trekken zonder sop doet niets', () => {
+test('every window is first dirty, then soaped, then clean; squeegeeing without suds does nothing', () => {
   const p = panes[0]!, cells = new Uint8Array(p.cols * p.rows).fill(2);
   for (const s of sweep(p)) applyStroke(cells, p, 1, s, 9999);
   assert.ok(cells.every((v) => v === 2));
@@ -49,11 +49,11 @@ test('elk raam is eerst vuil, dan gesopt, dan schoon; trekken zonder sop doet ni
   assert.deepEqual(decode(encode(cells)), cells);
 });
 
-test('bij elk raam op de begane grond en elke kraan kun je staan', () => {
+test('you can stand at every ground-floor window and every tap', () => {
   const free = (x: number, z: number) => !colliders.some((b) => x > b.minX - 0.35 && x < b.maxX + 0.35 && z > b.minZ - 0.35 && z < b.maxZ + 0.35);
   for (const p of panes.filter((q) => q.ground)) {
     const { x, z } = inFront(p, 0, 1);
-    assert.ok(free(x, z), `raam ${p.index}`);
+    assert.ok(free(x, z), `window ${p.index}`);
     assert.equal(paneAt(x, 0, z), p);
   }
   for (const t of taps) {
@@ -65,17 +65,17 @@ test('bij elk raam op de begane grond en elke kraan kun je staan', () => {
   assert.equal(waterAt(0, 0), 'van');
 });
 
-test('meer spelers betekent meer werk', () => {
-  const work = [1, 2, 3, 4, 5, 6].map((k) => { const { ground, upper, double } = plan(k, 'normaal'); return ground + upper + double; });
+test('more players means more work', () => {
+  const work = [1, 2, 3, 4, 5, 6].map((k) => { const { ground, upper, double } = plan(k, 'normal'); return ground + upper + double; });
   for (let i = 1; i < work.length; i++) assert.ok(work[i]! > work[i - 1]!, work.join());
-  assert.ok(plan(2, 'weinig').upper < plan(2, 'normaal').upper && plan(2, 'normaal').upper < plan(2, 'veel').upper);
+  assert.ok(plan(2, 'low').upper < plan(2, 'normal').upper && plan(2, 'normal').upper < plan(2, 'high').upper);
 });
 
-test('een hele ronde spelen: alle ramen schoon is gewonnen, met 100%', () => {
+test('playing a whole round: all windows clean is a win, with 100%', () => {
   const { room, msgs, players: [p] } = setup(1);
   Object.assign(p!.state, { x: 0, z: 0 });
   room.use(p!);
-  assert.ok(room.round.playing, 'starten bij de bus');
+  assert.ok(room.round.playing, 'start at the van');
   while (room.round.playing) {
     const w = dirty(room)[0]!;
     standAt(room, p!, w);
@@ -87,7 +87,7 @@ test('een hele ronde spelen: alle ramen schoon is gewonnen, met 100%', () => {
   assert.equal(end.result.rows[0]!.name, 'P0');
 });
 
-test('de client komt met dezelfde berichten op precies hetzelfde raam uit, ook met twee spelers door elkaar', () => {
+test('with the same messages the client ends up with exactly the same window, even with two players at once', () => {
   const { room, msgs, players: [a, b] } = setup(2);
   room.beginRound();
   const w = firstDirty(room);
@@ -111,7 +111,7 @@ test('de client komt met dezelfde berichten op precies hetzelfde raam uit, ook m
   assert.equal(left, room.round.left);
 });
 
-test('de emmer raakt leeg, duwen morst de helft en onderbreekt het zemen', () => {
+test('the bucket runs empty, pushing spills half of it and interrupts washing', () => {
   const { room, players: [a, b] } = setup(2);
   room.beginRound();
   const w = firstDirty(room);
@@ -131,23 +131,23 @@ test('de emmer raakt leeg, duwen morst de helft en onderbreekt het zemen', () =>
   assert.equal(room.round.left, before);
 });
 
-test('valsspelen met zemen wordt geweigerd', () => {
+test('cheating at washing is refused', () => {
   const { room, players: [p] } = setup(1);
   room.beginRound();
   const w = firstDirty(room), before = room.round.left;
-  room.wash(p!, w.index); // te ver weg
+  room.wash(p!, w.index); // too far away
   room.wipe(p!, ++n, w.index, 0, [0, 0, 1, 1]);
-  assert.equal(room.round.left, before, 'op afstand');
+  assert.equal(room.round.left, before, 'from a distance');
   standAt(room, p!, w);
   room.wipe(p!, ++n, w.index, 0, [-50, 0, 50, 0]);
-  assert.equal(room.round.left, before, 'buiten het raam');
+  assert.equal(room.round.left, before, 'outside the window');
   for (let i = 0; i < 50; i++) room.wipe(p!, ++n, w.index, 0, [0, 0.5, w.w, 0.5]);
   const rows = new Set([...room.round.cells[w.index]!.keys()].filter((i) => room.round.cells[w.index]![i]! % 2).map((i) => Math.floor(i / w.cols)));
   assert.ok(rows.size <= 4);
-  assert.ok(p!.reach < w.w, 'niet oneindig snel');
+  assert.ok(p!.reach < w.w, 'not infinitely fast');
 });
 
-test('de tijd loopt af en een ronde stopt als iedereen weg is', () => {
+test('time runs out and a round stops when everyone has left', () => {
   const { room, players: [p] } = setup(1);
   room.settings.minutes = 1;
   room.beginRound();

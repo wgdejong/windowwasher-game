@@ -1,39 +1,39 @@
-// Eén ronde: welke ramen vies zijn, hoeveel werk er nog is en wie wat heeft gedaan.
+// One round: which windows are dirty, how much work is left and who did what.
 import type { Award, Dirt, PlayerInfo, Result, ScoreRow, Settings } from '../shared/protocol.ts';
 import { PAY } from '../shared/gear.ts';
 import { CELL, panes, type Pane } from '../shared/street.ts';
 import { applyStroke, isDone, workLeft, type Segment, type Tool } from '../shared/wash.ts';
 
-/** Straten in de volgorde van het rondje; de bus staat in straat 0. Met weinig spelers doen niet alle straten mee, anders loop je vooral. */
+/** Streets in the order of the loop; the van is in street 0. With few players not all streets take part, otherwise you mostly walk. */
 const ORDER = [0, 3, 2, 1];
 export function chooseStreets(players: number, random = Math.random) {
   const n = players <= 2 ? 2 : players <= 4 ? 3 : 4, first = -Math.floor(random() * n);
   return Array.from({ length: n }, (_, i) => ORDER[(first + i + 4) % 4]!);
 }
 
-/** Alles wat we bijhouden voor de prijzen. */
+/** Everything we keep track of for the awards. */
 export interface Row extends ScoreRow { falls: number; glass: number; dog: number; birds: number; hits: number; wet: number; dances: number; windows: number }
 const m2 = (n: number) => Math.round(n * CELL * CELL * 10) / 10;
 
-/** Prijzen, de leukste eerst. `min` is wat je er minstens voor gedaan moet hebben. */
+/** Awards, the most fun ones first. `min` is what you must have done at the very least. */
 const AWARDS: { title: string; key: keyof Row; min: number; why: (n: number) => string }[] = [
-  { title: 'Grootste kluns', key: 'falls', min: 2, why: (n) => `ging ${n} keer onderuit` },
-  { title: 'Ruitentikker', key: 'glass', min: 1, why: (n) => (n === 1 ? 'gooide een ruit in' : `gooide ${n} ruiten in`) },
-  { title: 'Vriend van de hond', key: 'dog', min: 1, why: (n) => (n === 1 ? 'kreeg een warme begroeting' : `werd ${n} keer besprongen`) },
-  { title: 'Scherpschutter', key: 'hits', min: 2, why: (n) => `gooide ${n} keer raak met de spons` },
-  { title: 'Natte dweil', key: 'wet', min: 2, why: (n) => `kreeg ${n} sponzen tegen zich aan` },
-  { title: 'Bulldozer', key: 'pushes', min: 2, why: (n) => `duwde ${n} keer iemand om` },
-  { title: 'Vogelverschrikker', key: 'birds', min: 1, why: (n) => (n === 1 ? 'joeg een vogel weg' : `joeg ${n} vogels weg`) },
-  { title: 'Feestbeest', key: 'dances', min: 5, why: (n) => `stond ${n} keer te dansen of te zwaaien` },
-  { title: 'Glansmeester', key: 'windows', min: 1, why: (n) => (n === 1 ? 'maakte een raam streeploos' : `maakte ${n} ramen streeploos`) },
-  { title: 'Sopkoning', key: 'soap', min: 100, why: (n) => `sopte ${m2(n).toLocaleString('nl-NL')} m²` },
+  { title: 'Biggest klutz', key: 'falls', min: 2, why: (n) => `fell over ${n} times` },
+  { title: 'Window breaker', key: 'glass', min: 1, why: (n) => (n === 1 ? 'broke a window' : `broke ${n} windows`) },
+  { title: 'Friend of the dog', key: 'dog', min: 1, why: (n) => (n === 1 ? 'got a warm welcome' : `was jumped on ${n} times`) },
+  { title: 'Sharpshooter', key: 'hits', min: 2, why: (n) => `landed ${n} sponge hits` },
+  { title: 'Wet mop', key: 'wet', min: 2, why: (n) => `was hit by ${n} sponges` },
+  { title: 'Bulldozer', key: 'pushes', min: 2, why: (n) => `knocked someone over ${n} times` },
+  { title: 'Scarecrow', key: 'birds', min: 1, why: (n) => (n === 1 ? 'chased a bird away' : `chased ${n} birds away`) },
+  { title: 'Party animal', key: 'dances', min: 5, why: (n) => `danced or waved ${n} times` },
+  { title: 'Shine master', key: 'windows', min: 1, why: (n) => (n === 1 ? 'made one window streak-free' : `made ${n} windows streak-free`) },
+  { title: 'Suds king', key: 'soap', min: 100, why: (n) => `soaped ${m2(n).toLocaleString('en-GB')} m²` },
 ];
 
-/** Per prijs één winnaar, hoogstens vijf prijzen, en zoveel mogelijk verschillende winnaars. */
+/** One winner per award, five awards at most, and as many different winners as possible. */
 export function awards(rows: Row[]): Award[] {
   const list = AWARDS.flatMap(({ title, key, min, why }) => {
     const best = Math.max(0, ...rows.map((r) => Number(r[key]))), top = rows.filter((r) => r[key] === best);
-    return best >= min && top.length === 1 ? [{ title, name: top[0]!.name, why: why(best) }] : []; // gelijkspel is geen prijs
+    return best >= min && top.length === 1 ? [{ title, name: top[0]!.name, why: why(best) }] : []; // a tie is not an award
   });
   const picked = new Set<Award>(), limit = rows.length === 1 ? 3 : 2;
   for (let turn = 0; turn < limit; turn++) for (const a of list) {
@@ -42,10 +42,10 @@ export function awards(rows: Row[]): Award[] {
   return list.filter((a) => picked.has(a));
 }
 
-/** Meer spelers: meer vieze ramen, en vanaf vier spelers ook ramen met een dubbele laag vuil. */
+/** More players: more dirty windows, and from four players also windows with a double layer of dirt. */
 export function plan(players: number, dirt: Dirt) {
-  const factor = { weinig: 0.6, normaal: 1, veel: 1.5 }[dirt];
-  const extra = { weinig: -0.4, normaal: 0, veel: 0.4 }[dirt];
+  const factor = { low: 0.6, normal: 1, high: 1.5 }[dirt];
+  const extra = { low: -0.4, normal: 0, high: 0.4 }[dirt];
   const ground = Math.round((5 + 4 * players) * factor);
   const upper = Math.round(6 * players * factor);
   const double = Math.round((ground + upper) * Math.max(0, Math.min(1, (players - 3) / 3 + extra)));
@@ -60,9 +60,9 @@ export class Round {
   left = 0;
   cells: (Uint8Array | null)[] = panes.map(() => null);
   result: Result | null = null;
-  /** Wat deze ronde tot nu toe heeft opgeleverd. */
+  /** What this round has earned so far. */
   money = 0;
-  /** Ramen waar al voor betaald is; vogelpoep wegpoetsen telt niet nog een keer. */
+  /** Windows already paid for; wiping off bird droppings does not count again. */
   private paid = new Set<number>();
   private doubles = new Set<number>();
   private rows = new Map<string, Row>();
@@ -92,7 +92,7 @@ export class Round {
     this.rows.clear();
   }
 
-  /** Op naam, zodat je score blijft staan als je verbinding even wegvalt. */
+  /** By name, so your score remains if your connection drops for a moment. */
   row(p: PlayerInfo) {
     let r = this.rows.get(p.name);
     if (!r) this.rows.set(p.name, r = { name: p.name, color: p.color, soap: 0, wipe: 0, pushes: 0, falls: 0, glass: 0, dog: 0, birds: 0, hits: 0, wet: 0, dances: 0, windows: 0 });
@@ -120,7 +120,7 @@ export class Round {
     this.playing = false;
     this.result = {
       won: this.left === 0,
-      // Naar beneden afronden: 100% alleen als echt alles schoon is.
+      // Round down: 100% only when everything really is clean.
       percent: Math.floor((1 - this.left / this.work) * 100),
       seconds: Math.round(time - this.startedAt),
       rows: [...this.rows.values()].map(({ name, color, soap, wipe, pushes }) => ({ name, color, soap: m2(soap), wipe: m2(wipe), pushes })).sort((a, b) => b.soap + b.wipe - a.soap - a.wipe),

@@ -2,6 +2,6 @@ node_modules/
 dist/
 data/
 server.log
-# Maak je zelf met windows\maken.cmd
+# Build it yourself with windows\build.cmd
 Windowwasher.exe
 installer/

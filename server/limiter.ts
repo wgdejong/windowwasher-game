@@ -1,4 +1,4 @@
-/** Telt gebeurtenissen per sleutel (bijv. IP-adres) binnen een tijdvenster. */
+/** Counts events per key (an IP address, for example) within a time window. */
 export class Limiter {
   private hits = new Map<string, { n: number; until: number }>();
   private max: number;

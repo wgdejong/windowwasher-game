@@ -1,4 +1,4 @@
-// Beeldkwaliteit: de renderer, de extra effecten en het automatisch terugschakelen op tragere computers.
+// Picture quality: the renderer, the extra effects and automatic fallback on slower computers.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -6,16 +6,16 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-export const QUALITIES = ['laag', 'normaal', 'hoog'] as const;
+export const QUALITIES = ['low', 'normal', 'high'] as const;
 export type Quality = typeof QUALITIES[number];
 export interface Level { ratio: number; shadow: number; grass: number; effects: boolean }
 
 const LEVELS: Record<Quality, Level> = {
-  laag: { ratio: 1, shadow: 1024, grass: 0.15, effects: false },
-  normaal: { ratio: 1.5, shadow: 2048, grass: 0.5, effects: false },
-  hoog: { ratio: 2, shadow: 4096, grass: 1, effects: true },
+  low: { ratio: 1, shadow: 1024, grass: 0.15, effects: false },
+  normal: { ratio: 1.5, shadow: 2048, grass: 0.5, effects: false },
+  high: { ratio: 2, shadow: 4096, grass: 1, effects: true },
 };
-/** Onder dit aantal beelden per seconde schakelt 'automatisch' een stap terug. */
+/** Below this number of frames per second, 'automatic' drops one level. */
 const MIN_FPS = 42;
 
 export class View {
@@ -27,15 +27,15 @@ export class View {
   private composer: EffectComposer | null = null;
   private auto: boolean;
   private frames = 0;
-  /** Snelheid vóór de laatste stap terug. */
+  /** Speed before the last drop. */
   private before = 0;
-  private seconds = -3; // eerst laden en opwarmen, dan pas meten
+  private seconds = -3; // load and warm up first, then start measuring
 
   constructor(canvas: HTMLCanvasElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera, choice: string | null) {
     this.scene = scene;
     this.camera = camera;
     this.auto = !QUALITIES.includes(choice as Quality);
-    this.quality = this.auto ? 'hoog' : choice as Quality;
+    this.quality = this.auto ? 'high' : choice as Quality;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -82,7 +82,7 @@ export class View {
   }
 
   private measure(dt: number) {
-    // Een tabblad op de achtergrond of één lange hapering zegt niets over de snelheid.
+    // A tab in the background or one long hitch says nothing about the speed.
     if (document.hidden || dt >= 0.1 && this.seconds < 0) { this.frames = 0; this.seconds = Math.min(this.seconds, 0); return; }
     this.seconds += dt;
     if (this.seconds < 0) return;
@@ -92,7 +92,7 @@ export class View {
     this.frames = 0;
     this.seconds = 0;
     if (this.before && fps < this.before * 1.15) {
-      // Terugschakelen hielp niet: dan ligt het niet aan de graphics (bijvoorbeeld een scherm op 30 Hz).
+      // Dropping a level did not help: then the graphics are not the cause (a 30 Hz screen, for example).
       this.auto = false;
       this.apply(QUALITIES[step + 1]!);
       return;

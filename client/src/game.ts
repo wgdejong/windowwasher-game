@@ -1,4 +1,4 @@
-// Spellus: besturing, vooruit rekenen voor jezelf, vloeiend tonen van de anderen, en de camera.
+// Game loop: controls, prediction for yourself, smooth display of the others, and the camera.
 import * as THREE from 'three';
 import { CLIMB_TOP, ladderNear, upperPaneAt, type Ladder } from '../../shared/ladder.ts';
 import { BUCKET_BIGGER, NO_GEAR, TOOL_WIDER, type Levels } from '../../shared/gear.ts';
@@ -24,18 +24,18 @@ import { View } from './view.ts';
 import { paneToWorld, Sparks, Tools, Washing } from './washing.ts';
 import { buildWorld } from './world.ts';
 
-/** Anderen worden iets in het verleden getoond, zodat er altijd twee standen zijn om tussen te bewegen. */
+/** Others are shown slightly in the past, so there are always two states to move between. */
 const VIEW_DELAY = 0.14;
-const EMPTY = 'Je emmer is leeg. Volg het blauwe bordje naar water.';
-/** Onder deze stand van de emmer wijst een bordje naar het dichtstbijzijnde water. */
+const EMPTY = 'Your bucket is empty. Follow the blue sign to water.';
+/** Below this bucket level a sign points to the nearest water. */
 const LOW_WATER = 0.35;
-/** Is het dichtstbijzijnde vieze raam verder weg dan dit, dan wijst een bordje ernaartoe. */
+/** If the nearest dirty window is further away than this, a sign points to it. */
 const DIRT_FAR = 12;
 const EVENTS: Record<EventKind, { name: string; begin: string; end: string }> = {
-  storm: { name: 'Storm', begin: 'Storm! Losse ladders waaien om, maar de regen vult je emmer.', end: 'De storm is voorbij.' },
-  hitte: { name: 'Hittegolf', begin: 'Hittegolf! Sop droogt snel op, dus trek meteen schoon.', end: 'Het koelt weer af.' },
-  vogels: { name: 'Vogelplaag', begin: 'Vogelplaag! Jaag ze weg met F of een natte spons.', end: 'De vogels zijn weer weg.' },
-  spoed: { name: 'Spoedklus', begin: '', end: '' },
+  storm: { name: 'Storm', begin: 'Storm! Loose ladders blow over, but the rain fills your bucket.', end: 'The storm has passed.' },
+  heat: { name: 'Heatwave', begin: 'Heatwave! Suds dry quickly, so squeegee them off right away.', end: 'It is cooling down again.' },
+  birds: { name: 'Bird invasion', begin: 'Bird invasion! Chase them off with F or a wet sponge.', end: 'The birds are gone.' },
+  rush: { name: 'Rush job', begin: '', end: '' },
 };
 const WATER = [{ x: van.x, y: 2.7, z: van.z }, { x: fountain.x, y: 2.2, z: fountain.z }, ...taps.map((t) => ({ x: t.x, y: 2, z: t.z }))];
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight']);
@@ -60,7 +60,7 @@ export function startGame(key: string, color: number) {
   const ladderViews = new LadderViews(scene);
   let ladders: Ladder[] = [];
 
-  // ---------- Spelers ----------
+  // ---------- Players ----------
 
   const players = new Map<number, Other>();
   let me = 0;
@@ -68,23 +68,23 @@ export function startGame(key: string, color: number) {
   let previous: MoveState = { ...state };
   let pending: { seq: number; input: MoveInput }[] = [];
   let seq = 0;
-  let clock: number | null = null; // servertijd min lokale tijd
-  /** Verschil door een correctie van de server; loopt snel terug naar nul zodat je geen sprong ziet. */
+  let clock: number | null = null; // server time minus local time
+  /** Offset caused by a server correction; quickly returns to zero so you do not see a jump. */
   const offset = new THREE.Vector3();
   const now = () => performance.now() / 1000;
   let round = { playing: false, endsAt: 0 };
   let water = 1;
-  let stone = false; // in je hand
-  let aiming = false; // spons in de aanslag, zolang je T vasthoudt
+  let stone = false; // in your hand
+  let aiming = false; // sponge at the ready, for as long as you hold T
   let levels: Levels = NO_GEAR;
   let event: { kind: EventKind; until: number; house: number } | null = null;
-  /** Ramen waar nog werk aan is; een paar keer per seconde bijgewerkt. */
+  /** Windows that still need work; updated a few times per second. */
   let todo: Pane[] = [];
-  const bucket = () => BUCKET_CELLS * BUCKET_BIGGER[levels.emmer]!;
+  const bucket = () => BUCKET_CELLS * BUCKET_BIGGER[levels.bucket]!;
   let cellUntil = 0;
-  /** Ruiten waar nu een gat in zit. */
+  /** Panes that currently have a hole in them. */
   let broken = new Set<number>();
-  /** Het raam waar je nu aan werkt. */
+  /** The window you are working on now. */
   let pane: Pane | null = null;
   let paneSince = 0;
 
@@ -127,9 +127,9 @@ export function startGame(key: string, color: number) {
       clock = clock === null || Math.abs(sample - clock) > 0.5 ? sample : clock + (sample - clock) * 0.1;
       const first = seq === 0;
       const old = { x: state.x, y: state.y, z: state.z };
-      // Net op een ladder gestapt: kijk naar de gevel.
+      // Just stepped onto a ladder: look at the wall.
       if (state.ladder < 0 && m.me.ladder >= 0) { yaw = m.me.yaw; pitch = 0.1; }
-      // In de politieauto: kijk vooruit, met de camera achter de auto.
+      // In the police car: look ahead, with the camera behind the car.
       if (state.held !== HELD.car && m.me.held === HELD.car) { yaw = m.me.yaw; pitch = 0.25; }
       pending = pending.filter((p) => p.seq > m.ack);
       state = { ...m.me };
@@ -137,7 +137,7 @@ export function startGame(key: string, color: number) {
       if (m.water < water - 0.1 && m.me.stun > 0) splash(m.me.x, m.me.y, m.me.z);
       if (m.water < 0.001 && water >= 0.001) toast(EMPTY);
       water = m.water;
-      // Omver geduwd, of de server vindt dat je niet bij dit raam kunt.
+      // Knocked over, or the server thinks you cannot reach this window.
       stone = m.stone;
       if (pane && (m.me.stun > 0 || m.me.held || (m.wash !== pane.index && now() - paneSince > 1))) leavePane(false);
       if (first) previous = { ...state };
@@ -148,7 +148,7 @@ export function startGame(key: string, color: number) {
       }
       critters.snap(m.time, m.dog);
       police.snap(m.time, m.car, m.cop);
-      // Onderweg met de politie rijd je mee op het tempo van de server.
+      // On your way with the police, you move at the server's pace.
       const self = players.get(me);
       if (self) {
         self.samples.push({ ...m.me, time: m.time, stun: false, wash: -1, water: m.water, stone: m.stone });
@@ -162,11 +162,11 @@ export function startGame(key: string, color: number) {
       }
     } else if (m.t === 'join') {
       addPlayer(m.p);
-      addChat(`${m.p.name} doet mee`);
+      addChat(`${m.p.name} joined`);
       refreshList();
     } else if (m.t === 'leave') {
       removePlayer(m.id);
-      addChat(`${m.name} is weg`);
+      addChat(`${m.name} left`);
       refreshList();
     } else if (m.t === 'chat') {
       const p = players.get(m.id);
@@ -177,7 +177,7 @@ export function startGame(key: string, color: number) {
       round = { playing: m.playing, endsAt: m.endsAt };
       washing.load(m.cells, m.work);
       leavePane(false);
-      if (m.event === 'begin') { showResult(null); toast('Aan de slag! Zoek de vieze ramen.'); sound.begin(); }
+      if (m.event === 'begin') { showResult(null); toast('Get to work! Find the dirty windows.'); sound.begin(); }
       if (m.event === 'end') { showResult(m.result); sound.end(!!m.result?.won); }
       if (!m.playing) critters.birdGoes(now());
     } else if (m.t === 'wipe') {
@@ -187,7 +187,7 @@ export function startGame(key: string, color: number) {
         rub(m.by, panes[m.w]!, m.tool);
       }
     } else if (m.t === 'ladders') {
-      // Omgewaaid: hij stond tegen een gevel en ligt nu op straat, zonder dat iemand hem pakte.
+      // Blown over: it was leaning against a wall and is now on the street, without anyone picking it up.
       m.l.forEach((l, i) => { if (event?.kind === 'storm' && l.pane < 0 && !l.by && (ladders[i]?.pane ?? -1) >= 0) sound.clonk(new THREE.Vector3(l.x, 0.3, l.z), true); });
       ladders = m.l;
       ladderViews.load(ladders);
@@ -198,7 +198,7 @@ export function startGame(key: string, color: number) {
       const p = panes[m.w]!;
       sparks.emit(paneToWorld(p, p.w / 2, p.h / 2, new THREE.Vector3(), 0.1), '#fff3a8', 40, p.w, 1.2, 0.5);
       sound.clean(paneToWorld(p, p.w / 2, p.h / 2));
-      if (pane === p) { toast('Streeploos!', 1500); leavePane(); }
+      if (pane === p) { toast('Streak-free!', 1500); leavePane(); }
     } else if (m.t === 'emote') {
       const p = players.get(m.id);
       p?.figure.emote(m.e);
@@ -210,14 +210,14 @@ export function startGame(key: string, color: number) {
       sound.swish(f?.root.position);
     } else if (m.t === 'splat') {
       police.splat(m.by, new THREE.Vector3(...m.at));
-      const by = players.get(m.by)?.info.name ?? 'Iemand';
-      if (m.id === me && me) { foam(); toast(`${by} gooit je een spons in je gezicht!`); }
-      else if (m.by === me && m.id) toast(`Raak! ${players.get(m.id)?.info.name ?? 'Iemand'} zit onder het schuim.`);
+      const by = players.get(m.by)?.info.name ?? 'Someone';
+      if (m.id === me && me) { foam(); toast(`${by} threw a sponge in your face!`); }
+      else if (m.by === me && m.id) toast(`Hit! ${players.get(m.id)?.info.name ?? 'Someone'} is covered in foam.`);
     } else if (m.t === 'soak') {
       washing.soak(m.w, m.u, m.v);
     } else if (m.t === 'dry') {
       washing.dry(m.w);
-      if (pane?.index === m.w) toast('Het sop is opgedroogd! Opnieuw soppen.');
+      if (pane?.index === m.w) toast('The suds have dried up! Soap it again.');
     } else if (m.t === 'shop') {
       const change = shop.set(m.money, m.levels);
       levels = m.levels;
@@ -233,15 +233,15 @@ export function startGame(key: string, color: number) {
       world.setWeather(event?.kind ?? null);
       if (!m.kind || m.e === 'sync') return;
       if (m.e === 'begin') sound.alarm();
-      if (m.kind === 'spoed') {
-        if (m.e === 'begin') toast(`Spoedklus! De burgemeester komt op bezoek bij nummer ${m.house + 1}. Maak dat huis op tijd schoon voor € 75.`, 6000);
-        if (m.e === 'won') toast(`Nummer ${m.house + 1} blinkt! De burgemeester is onder de indruk.`, 4000);
-        if (m.e === 'lost') toast(`Te laat: de burgemeester zag vieze ramen bij nummer ${m.house + 1}.`, 4000);
+      if (m.kind === 'rush') {
+        if (m.e === 'begin') toast(`Rush job! The mayor is visiting number ${m.house + 1}. Clean that house in time for € 75.`, 6000);
+        if (m.e === 'won') toast(`Number ${m.house + 1} is gleaming! The mayor is impressed.`, 4000);
+        if (m.e === 'lost') toast(`Too late: the mayor saw dirty windows at number ${m.house + 1}.`, 4000);
       } else toast(m.e === 'begin' ? EVENTS[m.kind].begin : EVENTS[m.kind].end, m.e === 'begin' ? 5000 : 2500);
     } else if (m.t === 'resident') {
       const p = panes[m.w]!, at = paneToWorld(p, p.w / 2, p.h / 2);
       residents.act(m.w, m.e, m.n, now());
-      if (m.e === 'air') { sound.creak(at); if (state.ladder === m.w) toast('Pas op, dit raam gaat zo open! Spring van de ladder met spatie.', 3000); }
+      if (m.e === 'air') { sound.creak(at); if (state.ladder === m.w) toast('Watch out, this window is about to open! Jump off the ladder with Space.', 3000); }
       else if (m.e === 'bonk') { sound.shove(at); sound.clonk(at, false); }
       else sound.hello(at, m.e === 'grump' || m.e === 'angry');
     } else if (m.t === 'broken') {
@@ -249,40 +249,40 @@ export function startGame(key: string, color: number) {
       police.setBroken(m.l);
       if (pane && broken.has(pane.index)) leavePane(false);
     } else if (m.t === 'police') {
-      const mine = m.id === me, name = players.get(m.id)?.info.name ?? 'iemand';
-      if (m.e === 'come') toast(mine ? 'Rinkeldekinkel! De politie komt eraan…' : `${name} heeft een ruit ingegooid. De politie is onderweg!`, 4000);
-      if (m.e === 'arrest') toast(mine ? 'Je bent erbij! Mee naar het bureau.' : `${name} is opgepakt!`);
-      if (m.e === 'drive') { if (mine) sound.door(); else toast(`Daar gaat ${name}…`); }
+      const mine = m.id === me, name = players.get(m.id)?.info.name ?? 'someone';
+      if (m.e === 'come') toast(mine ? 'Crash! The police are on their way…' : `${name} broke a window. The police are on their way!`, 4000);
+      if (m.e === 'arrest') toast(mine ? 'You are busted! Off to the station.' : `${name} has been arrested!`);
+      if (m.e === 'drive') { if (mine) sound.door(); else toast(`There goes ${name}…`); }
       if (m.e === 'jail' && mine) { cellUntil = now() + (m.left ?? SENTENCE); yaw = angleDelta(0, JAIL.yaw + Math.PI); pitch = 0.16; blink(); sound.cell(); }
       if (m.e === 'free') {
         if (mine) { yaw = JAIL.yaw; pitch = 0.22; blink(); }
-        toast(mine ? 'Je bent vrij. Voortaan alleen zemen!' : `${name} is weer vrij.`);
+        toast(mine ? 'You are free. Stick to washing windows from now on!' : `${name} is free again.`);
       }
     } else if (m.t === 'bird') {
       critters.birdComes(m.w, m.u, now());
       sound.coo(critters.bird);
-      toast('Een vogel heeft het op een schoon raam gemunt! Jaag hem weg met F.', 4000);
+      toast('A bird has its eye on a clean window! Chase it away with F.', 4000);
     } else if (m.t === 'poop') {
       const p = panes[m.w]!;
       critters.birdGoes(now());
       washing.poop(m.w, m.u);
       sparks.emit(paneToWorld(p, m.u, p.h - 0.2, new THREE.Vector3(), 0.1), '#ffffff', 14, 0.2, 1.2, 6);
       sound.splat(paneToWorld(p, m.u, p.h - 0.2));
-      toast('Flats! De vogel heeft een schoon raam geraakt.');
+      toast('Splat! The bird hit a clean window.');
     } else if (m.t === 'shoo') {
       critters.birdGoes(now());
       sound.flutter(critters.bird);
-      if (m.by) toast(m.by === me ? 'Weg met die vogel!' : `${players.get(m.by)?.info.name ?? 'Iemand'} heeft de vogel weggejaagd.`);
+      if (m.by) toast(m.by === me ? 'Be gone, bird!' : `${players.get(m.by)?.info.name ?? 'Someone'} chased the bird away.`);
     } else if (m.t === 'dog') {
-      const name = players.get(m.id)?.info.name ?? 'iemand', at = m.e === 'come' ? undefined : critters.dog;
-      if (m.e === 'away') { sound.whine(at); toast(m.id === me ? 'Brave hond. Ga maar naar huis!' : `${name} heeft de hond weggestuurd.`); }
+      const name = players.get(m.id)?.info.name ?? 'someone', at = m.e === 'come' ? undefined : critters.dog;
+      if (m.e === 'away') { sound.whine(at); toast(m.id === me ? 'Good dog. Off you go home!' : `${name} sent the dog away.`); }
       else sound.bark(at, m.e === 'come' ? 3 : 2);
-      if (m.e === 'come') toast(m.id === me ? 'De hond heeft jou gekozen! Spring eroverheen of duw met F.' : `Pas op, de hond rent op ${name} af!`, 4000);
+      if (m.e === 'come') toast(m.id === me ? 'The dog has picked you! Jump over it or push with F.' : `Watch out, the dog is running at ${name}!`, 4000);
       if (m.e === 'hit') {
         const o = players.get(m.id)?.figure.root.position;
         sound.thud(o);
         if (o && m.id !== me) splash(o.x, o.y, o.z);
-        toast(m.id === me ? 'De hond was blij je te zien.' : `De hond heeft ${name} omver gelopen.`);
+        toast(m.id === me ? 'The dog was happy to see you.' : `The dog knocked ${name} over.`);
       }
     } else if (m.t === 'push') {
       const pusher = players.get(m.by)?.figure;
@@ -306,17 +306,17 @@ export function startGame(key: string, color: number) {
     if (tool === 0) sound.soap(who, at); else sound.squeak(who, at);
   }
 
-  /** Net binnen: dan is de eerste stand van de kas geen winst. */
+  /** Just joined: the first cash update is not a profit. */
   let fresh = true;
   const shop = new ShopView(NO_GEAR, (item) => send({ t: 'buy', item }), (hat) => send({ t: 'hat', hat }));
   const send = connect(key, color, {
     message: onMessage,
-    lost: () => { me = 0; notice('Verbinding kwijt. We proberen het opnieuw…'); },
-    ended: (reason) => { me = 0; notice(reason || 'De verbinding is gestopt.', true); },
+    lost: () => { me = 0; notice('Connection lost. Trying again…'); },
+    ended: (reason) => { me = 0; notice(reason || 'The connection was closed.', true); },
   });
   setupChat((m) => send({ t: 'chat', m }));
 
-  // ---------- Besturing ----------
+  // ---------- Controls ----------
 
   const keys = new Set<string>();
   let yaw = 0, pitch = 0.22;
@@ -328,11 +328,11 @@ export function startGame(key: string, color: number) {
     if (e.code === 'KeyG' && !e.repeat) useStone();
     if (e.code === 'KeyT' && !e.repeat) aimSponge();
     if (e.code === 'KeyB' && !e.repeat) toggleShop();
-    if (e.code === 'KeyM' && !e.repeat) toast(sound.toggle() ? 'Geluid uit' : 'Geluid aan', 1200);
+    if (e.code === 'KeyM' && !e.repeat) toast(sound.toggle() ? 'Sound off' : 'Sound on', 1200);
     const emote = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (emote && !e.repeat && !pane && !shop.open && EMOTES[Number(emote[1]) - 1]) send({ t: 'emote', e: Number(emote[1]) - 1 });
     if (e.code === 'Escape') { leavePane(); shop.close(); aiming = false; }
-    // Boven op de ladder meteen loslaten, ook als je aan het zemen bent.
+    // At the top of the ladder, let go right away, even while washing.
     if (e.code === 'Space' && pane && state.ladder >= 0) leavePane();
     if (e.code === 'KeyQ' && pane) tool = tool === 0 ? 1 : 0;
     if (MOVE_KEYS.has(e.code)) { keys.add(e.code); e.preventDefault(); }
@@ -342,7 +342,7 @@ export function startGame(key: string, color: number) {
     if (e.code === 'KeyT') throwSponge();
   });
   addEventListener('blur', () => { keys.clear(); aiming = false; });
-  let dragging = false; // rondkijken met een ingedrukte muisknop
+  let dragging = false; // looking around with a mouse button held down
   canvas.addEventListener('mousedown', () => { dragging = !pane; });
   addEventListener('mouseup', (e) => { if (!e.buttons) dragging = false; });
   addEventListener('blur', () => { dragging = false; });
@@ -357,7 +357,7 @@ export function startGame(key: string, color: number) {
     if (chatOpen() || pane || shop.open) { keys.clear(); return { mx: 0, mz: 0, run: false, jump: false }; }
     const on = (...c: string[]) => (c.some((k) => keys.has(k)) ? 1 : 0);
     const f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), r = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft');
-    // Op een ladder is W altijd omhoog en S omlaag, waar je ook kijkt.
+    // On a ladder, W is always up and S down, wherever you look.
     if (state.ladder >= 0) return { mx: f * Math.sin(panes[state.ladder]!.yaw), mz: f * Math.cos(panes[state.ladder]!.yaw), run: false, jump: on('Space') === 1 };
     const len = Math.hypot(f, r) || 1;
     return {
@@ -367,12 +367,12 @@ export function startGame(key: string, color: number) {
     };
   }
 
-  // ---------- Zemen ----------
+  // ---------- Washing ----------
 
   let tool: Tool = 0;
-  let held = -1; // ingedrukte muisknop
+  let held = -1; // pressed mouse button
   let lastButton = 0;
-  let dab = false; // net ingedrukt: ook zonder beweging één tik geven
+  let dab = false; // just pressed: apply one tick even without movement
   const cursor = { u: 0, v: 0 }, hand = { u: 0, v: 0 };
   const ray = new THREE.Raycaster(), glass = new THREE.Plane(), hit = new THREE.Vector3();
 
@@ -382,7 +382,7 @@ export function startGame(key: string, color: number) {
     return p && washing.needsWork(p.index) && !broken.has(p.index) ? p : undefined;
   }
 
-  /** Een vrije ladder onder een bovenraam waar je op kunt klimmen. Een vies benedenraam gaat voor als boven al schoon is. */
+  /** A free ladder below an upstairs window that you can climb. A dirty ground-floor window comes first if the one above is already clean. */
   function climbable() {
     if (state.carry || state.ladder >= 0) return undefined;
     const l = ladderNear(ladders, state.x, state.y, state.z);
@@ -400,7 +400,7 @@ export function startGame(key: string, color: number) {
     if (!me || pane || state.ladder >= 0 || state.stun > 0) return;
     if (state.carry) { send({ t: 'ladder', a: 'drop' }); return; }
     const l = ladderNear(ladders, state.x, state.y, state.z);
-    if (l && occupied(l)) toast('Er staat nog iemand op deze ladder.');
+    if (l && occupied(l)) toast('Someone is still on this ladder.');
     else if (l) send({ t: 'ladder', a: 'take' });
   }
 
@@ -409,7 +409,7 @@ export function startGame(key: string, color: number) {
     if (me && canThrow()) send({ t: 'stone', yaw, pitch });
   }
 
-  /** T indrukken is mikken, loslaten is gooien. */
+  /** Pressing T aims, releasing throws. */
   function aimSponge() {
     if (!me || !canThrow() || shop.open) return;
     if (water < SPONGE_WATER) { toast(EMPTY); return; }
@@ -423,7 +423,7 @@ export function startGame(key: string, color: number) {
   function toggleShop() {
     if (shop.open) shop.close();
     else if (me && !pane && atVan()) { showResult(null); shop.show(); }
-    else if (me && !pane) toast('De winkel is bij de witte bus.');
+    else if (me && !pane) toast('The shop is at the white van.');
   }
 
   function use() {
@@ -449,7 +449,7 @@ export function startGame(key: string, color: number) {
     } else if (waterAt(state.x, state.z)) refill();
   }
 
-  /** Met een bijna lege emmer gaat vullen voor, ook als er een vies raam of ladder naast de kraan zit. */
+  /** With a nearly empty bucket, filling up comes first, even if there is a dirty window or a ladder next to the tap. */
   function refillFirst() { return round.playing && water < LOW_WATER && state.ladder < 0 && waterAt(state.x, state.z) !== null; }
   function refill() {
     send({ t: 'use' });
@@ -467,30 +467,30 @@ export function startGame(key: string, color: number) {
 
   function promptText() {
     if (!me) return null;
-    if (state.held === HELD.led) return 'Je bent opgepakt.';
-    if (state.held === HELD.car) return 'Onderweg naar de gevangenis…';
+    if (state.held === HELD.led) return 'You have been arrested.';
+    if (state.held === HELD.car) return 'On your way to jail…';
     if (state.held) return null;
-    if (aiming) return 'Laat T los om de spons te gooien. Sleep om te mikken.';
-    if (stone && canThrow()) return 'G: steen gooien. Sleep om te mikken.';
-    if (pane) return 'Links slepen: soppen. Rechts slepen: trekken. Q: wisselen. E: stoppen.';
-    if (state.ladder >= 0) return nearPane() ? 'E: raam zemen. S: omlaag.' : 'W: omhoog. S: omlaag. Spatie: loslaten.';
-    if (critters.target && nearBird(critters.target, state.x, state.z)) return 'F: vogel wegjagen!';
-    if (placeable()) return 'E: ladder neerzetten. R: neerleggen.';
+    if (aiming) return 'Release T to throw the sponge. Drag to aim.';
+    if (stone && canThrow()) return 'G: throw stone. Drag to aim.';
+    if (pane) return 'Left drag: soap. Right drag: squeegee. Q: switch. E: stop.';
+    if (state.ladder >= 0) return nearPane() ? 'E: wash window. S: down.' : 'W: up. S: down. Space: let go.';
+    if (critters.target && nearBird(critters.target, state.x, state.z)) return 'F: chase bird away!';
+    if (placeable()) return 'E: place ladder. R: put down.';
     const l = state.carry ? undefined : ladderNear(ladders, state.x, state.y, state.z);
-    const take = l && !occupied(l) ? (l.pane >= 0 ? ' R: ladder meenemen.' : ' R: ladder pakken.') : '';
-    if (refillFirst()) return `E: emmer vullen.${take}`;
-    if (climbable()) return `E: klimmen.${take}`;
-    if (canThrow() && stoneNear(state.x, state.z) && !nearPane()) return 'G: steen pakken.';
-    if (nearPane()) return `E: raam zemen.${take}`;
+    const take = l && !occupied(l) ? (l.pane >= 0 ? ' R: take ladder.' : ' R: pick up ladder.') : '';
+    if (refillFirst()) return `E: fill bucket.${take}`;
+    if (climbable()) return `E: climb.${take}`;
+    if (canThrow() && stoneNear(state.x, state.z) && !nearPane()) return 'G: pick up stone.';
+    if (nearPane()) return `E: wash window.${take}`;
     const source = waterAt(state.x, state.z);
-    if (source === 'van' && !round.playing) return 'E: ronde starten. B: winkel.';
-    if (source && round.playing && water < 0.99) return `E: emmer vullen.${take}${source === 'van' ? ' B: winkel.' : ''}`;
-    if (source === 'van' && !state.carry) return `B: winkel.${take}`;
-    if (state.carry) return 'Zet de ladder onder een bovenraam. R: neerleggen.';
+    if (source === 'van' && !round.playing) return 'E: start round. B: shop.';
+    if (source && round.playing && water < 0.99) return `E: fill bucket.${take}${source === 'van' ? ' B: shop.' : ''}`;
+    if (source === 'van' && !state.carry) return `B: shop.${take}`;
+    if (state.carry) return 'Place the ladder below an upstairs window. R: put down.';
     return take.trim() || null;
   }
 
-  /** De plek op het raam onder de aanwijzer. */
+  /** The spot on the window below the pointer. */
   function aim(e: MouseEvent) {
     const p = pane!;
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
@@ -507,7 +507,7 @@ export function startGame(key: string, color: number) {
     if (!pane || (e.button !== 0 && e.button !== 2)) return;
     aim(e);
     held = e.button;
-    // Rechts is altijd de trekker; links wat je met Q hebt gekozen, en na rechts weer de spons.
+    // Right is always the squeegee; left is what you chose with Q, and the sponge again after using right.
     if (e.button === 2) tool = 1;
     else if (lastButton === 2) tool = 0;
     lastButton = e.button;
@@ -518,7 +518,7 @@ export function startGame(key: string, color: number) {
 
   const round4 = (n: number) => Math.round(n * 1e4) / 1e4;
 
-  /** Eén tik zemen: het gereedschap volgt de muis met een maximale snelheid. */
+  /** One tick of washing: the tool follows the mouse at a limited speed. */
   function washStep(p: Pane) {
     const du = cursor.u - hand.u, dv = cursor.v - hand.v, d = Math.hypot(du, dv);
     if (held === -1 || dab) { hand.u = round4(cursor.u); hand.v = round4(cursor.v); }
@@ -535,10 +535,10 @@ export function startGame(key: string, color: number) {
     if (max <= 0) { toast(EMPTY); return; }
     const seg: Segment = [from.u, from.v, hand.u, hand.v];
     rub(me, p, tool);
-    send({ t: 'wipe', n: washing.predict(p.index, tool, seg, max, levels.trekker), w: p.index, tool, seg });
+    send({ t: 'wipe', n: washing.predict(p.index, tool, seg, max, levels.squeegee), w: p.index, tool, seg });
   }
 
-  /** Afstand waarop het hele raam in beeld past. */
+  /** Distance at which the whole window fits on screen. */
   function washDistance(p: Pane) {
     const tan = Math.tan(camera.fov * Math.PI / 360);
     return 1.3 * Math.max(p.h / 2 / tan, p.w / 2 / (tan * camera.aspect));
@@ -546,12 +546,12 @@ export function startGame(key: string, color: number) {
 
   // ---------- Camera ----------
 
-  // Waar de camera niet doorheen mag: alles wat groot is, plus boomkruinen.
+  // What the camera may not pass through: everything large, plus tree tops.
   const solid = [
     ...colliders.filter((b) => Math.min(b.maxX - b.minX, b.maxZ - b.minZ) > 1 && b.h > 1).map((b) => ({ ...b, from: 0, crown: false })),
     ...props.filter((p) => p.kind === 'tree').map((p) => ({ minX: p.x - 1.5, maxX: p.x + 1.5, minZ: p.z - 1.5, maxZ: p.z + 1.5, from: 1.7, h: 5.8, crown: true })),
   ];
-  /** In de cel kijkt de camera door de tralies mee, maar niet door de muren. */
+  /** In the cell the camera looks in through the bars, but not through the walls. */
   const inWall = (p: THREE.Vector3) => {
     const { a, b } = unturn(STATION.k, p.x, p.z);
     return b < -8.4 ? Math.abs(a - STATION.cell) > 2.4 || b < -13.5 || p.y > 3.2 : p.y > 6;
@@ -571,12 +571,12 @@ export function startGame(key: string, color: number) {
         break;
       }
     }
-    // Meteen dichterbij bij een muur, rustig terug als er weer ruimte is.
+    // Move closer to a wall at once, and back slowly when there is room again.
     distance = free < distance ? free : distance + (free - distance) * (1 - Math.exp(-5 * dt));
     camera.position.copy(focus).addScaledVector(dir, distance);
     camera.lookAt(focus);
 
-    // Vloeiend naar het raam toe en weer terug.
+    // Smoothly towards the window and back again.
     zoom += ((pane ? 1 : 0) - zoom) * (1 - Math.exp(-9 * dt));
     if (pane) zoomPane = pane;
     if (zoom < 0.01 || !zoomPane) return;
@@ -587,28 +587,28 @@ export function startGame(key: string, color: number) {
     camera.quaternion.slerp(washRot, zoom);
   }
 
-  // ---------- Tekenen ----------
+  // ---------- Drawing ----------
 
   const markerPos = new THREE.Vector3();
-  /** Waar een bordje voor deze plek in beeld moet komen. */
+  /** Where a sign for this spot should appear on screen. */
   function pointAt(x: number, y: number, z: number) {
     const meters = Math.round(Math.hypot(x - state.x, z - state.z));
     markerPos.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
-    // Achter je: naar de kant wijzen waarheen je het snelst draait.
+    // Behind you: point to the side that is the quickest turn.
     if (markerPos.z > -0.1) return { x: markerPos.x < 0 ? -1 : innerWidth + 1, y: innerHeight / 2, meters };
     markerPos.applyMatrix4(camera.projectionMatrix);
     return { x: (markerPos.x + 1) / 2 * innerWidth, y: (1 - markerPos.y) / 2 * innerHeight, meters };
   }
   function placeMarkers() {
     const { bird, dog, target } = critters;
-    showMarker('bird-marker', 'Vogel', round.playing && target ? pointAt(bird.x, bird.y + 0.5, bird.z) : null);
-    showMarker('police-marker', 'Politie', police.here && !state.held ? pointAt(police.car.x, 2.2, police.car.z) : null);
-    showMarker('dog-marker', 'Hond', critters.dogHere && Math.hypot(dog.x - state.x, dog.z - state.z) > 2.5 ? pointAt(dog.x, dog.y + 1.3, dog.z) : null);
-    const rush = event?.kind === 'spoed' && !pane && !state.held ? houses[event.house] : undefined, rushAt = rush && inFront(rush, 0, 1);
-    showMarker('rush-marker', `Spoed: nummer ${(rush?.id ?? 0) + 1}`, rushAt && Math.hypot(rushAt.x - state.x, rushAt.z - state.z) > 4 ? pointAt(rushAt.x, 3.2, rushAt.z) : null);
+    showMarker('bird-marker', 'Bird', round.playing && target ? pointAt(bird.x, bird.y + 0.5, bird.z) : null);
+    showMarker('police-marker', 'Police', police.here && !state.held ? pointAt(police.car.x, 2.2, police.car.z) : null);
+    showMarker('dog-marker', 'Dog', critters.dogHere && Math.hypot(dog.x - state.x, dog.z - state.z) > 2.5 ? pointAt(dog.x, dog.y + 1.3, dog.z) : null);
+    const rush = event?.kind === 'rush' && !pane && !state.held ? houses[event.house] : undefined, rushAt = rush && inFront(rush, 0, 1);
+    showMarker('rush-marker', `Rush: number ${(rush?.id ?? 0) + 1}`, rushAt && Math.hypot(rushAt.x - state.x, rushAt.z - state.z) > 4 ? pointAt(rushAt.x, 3.2, rushAt.z) : null);
     const far = (p: Pane) => Math.hypot(p.x - state.x, p.z - state.z);
     const next = round.playing && !pane && !state.held && !rush && water >= LOW_WATER && todo.length ? todo.reduce((a, b) => (far(b) < far(a) ? b : a)) : undefined;
-    showMarker('dirt-marker', 'Vies raam', next && far(next) > DIRT_FAR ? pointAt(next.x, next.y + 0.4, next.z) : null);
+    showMarker('dirt-marker', 'Dirty window', next && far(next) > DIRT_FAR ? pointAt(next.x, next.y + 0.4, next.z) : null);
     if (!round.playing || pane || state.held || water >= LOW_WATER || waterAt(state.x, state.z)) { showMarker('water-marker', 'Water', null); return; }
     const away = (w: typeof WATER[number]) => Math.hypot(w.x - state.x, w.z - state.z);
     const w = WATER.reduce((a, b) => (away(b) < away(a) ? b : a));
@@ -620,25 +620,25 @@ export function startGame(key: string, color: number) {
     while (s.length > 2 && s[1]!.time <= t) s.shift();
     const a = s[0], b = s[1];
     if (!a || !b || t <= a.time) return a;
-    if (Math.hypot(b.x - a.x, b.z - a.z) > 5) return b; // naar of uit de cel
+    if (Math.hypot(b.x - a.x, b.z - a.z) > 5) return b; // to or from the cell
     const k = Math.min(1, (t - a.time) / (b.time - a.time)), mix = (u: number, v: number) => u + (v - u) * k;
     return { time: t, x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), yaw: a.yaw + angleDelta(a.yaw, b.yaw) * k, stun: b.stun, wash: b.wash, water: b.water, ladder: b.ladder, held: b.held, stone: b.stone };
   }
 
-  /** Staat iemand hier tussen jou en het raam? */
+  /** Is someone standing between you and the window? */
   const blocks = (p: Pane, x: number, z: number) => { const { right, out } = relative(p, x, z); return Math.abs(right) < p.w && out > -0.5 && out < 3.5; };
 
-  /** Een paar keer per seconde: wat er nog te doen is en het kaartje. */
+  /** A few times per second: what is left to do, and the map. */
   function slow(t: number) {
     if (t < mapAt) return;
     mapAt = t + 0.12;
     todo = panes.filter((p) => washing.needsWork(p.index));
     const dots = [...players.values()].filter((p) => p.samples.at(-1)?.held !== HELD.car).map((p) => ({ x: p.figure.root.position.x, z: p.figure.root.position.z, yaw: p.figure.root.rotation.y, color: p.info.color, me: p.info.id === me }));
-    drawMap(dots, new Set(round.playing ? todo.map((p) => p.house) : []), event?.kind === 'spoed' ? event.house : -1, police.here ? police.car : null, Math.floor(t * 3) % 2 === 0);
+    drawMap(dots, new Set(round.playing ? todo.map((p) => p.house) : []), event?.kind === 'rush' ? event.house : -1, police.here ? police.car : null, Math.floor(t * 3) % 2 === 0);
     if (shop.open && !atVan()) shop.close();
   }
 
-  /** Staat er een huis tussen de camera en dit punt? */
+  /** Is there a house between the camera and this point? */
   const hidden = (at: THREE.Vector3) => {
     const c = camera.position;
     for (let i = 1; i < 24; i++) {
@@ -679,7 +679,7 @@ export function startGame(key: string, color: number) {
       if (led) { ({ x, y, z } = led); turn = led.yaw; }
       mine.figure.holdRock(stone);
       mine.figure.update(dt, x, y, z, turn, state.stun > 0, !!pane, water, state.ladder >= 0, state.carry);
-      if (pane) mine.tools.show(pane, tool, hand.u, hand.v, t + 0.1, TOOL_WIDER[levels.trekker]!);
+      if (pane) mine.tools.show(pane, tool, hand.u, hand.v, t + 0.1, TOOL_WIDER[levels.squeegee]!);
       focus.set(x, y + 1.6, z);
     }
     for (const p of players.values()) {
@@ -688,7 +688,7 @@ export function startGame(key: string, color: number) {
       if (!s) continue;
       p.figure.holdRock(s.stone);
       p.figure.update(dt, s.x, s.y, s.z, s.yaw, s.stun, s.wash >= 0, s.water, s.ladder >= 0, ladders.some((l) => l.by === p.info.id));
-      // Wie voor jouw raam staat zou in de weg staan; diens spons of trekker blijf je wel zien.
+      // Anyone in front of your window would block the view; you do keep seeing their sponge or squeegee.
       p.figure.root.visible = s.held !== HELD.car && !(pane && blocks(pane, s.x, s.z) && pane.ground === (s.ladder < 0 || s.y < 1));
     }
 
@@ -704,7 +704,7 @@ export function startGame(key: string, color: number) {
     canvas.classList.toggle('washing', !!pane);
     if (mine) mine.figure.root.visible = distance > 1 && zoom < 0.4 && state.held !== HELD.car;
     for (const p of players.values()) p.tools.update(t);
-    // Een ladder vóór het benedenraam waar je aan werkt, zou in de weg staan.
+    // A ladder in front of the ground-floor window you are working on would block the view.
     ladderViews.update((id) => players.get(id)?.figure.root, pane?.ground ? pane : null);
     washing.draw();
     sparks.update(dt);

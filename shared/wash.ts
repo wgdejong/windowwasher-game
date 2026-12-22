@@ -1,21 +1,21 @@
-// Zemen. Elk raam is een raster van vakjes met een getal:
-//   0 = schoon, even = vuil (2 = één laag, 4 = twee lagen), oneven = vuil met sop erop.
-// Soppen én trekken halen er steeds één af, dus elke laag vuil moet je eerst soppen en dan trekken.
-// Server en client gebruiken dezelfde functie en komen daardoor altijd op hetzelfde raam uit.
+// Washing. Every window is a grid of cells holding a number:
+//   0 = clean, even = dirty (2 = one layer, 4 = two layers), odd = dirty with suds on it.
+// Soaping and squeegeeing each take off one, so every layer of dirt must first be soaped and then squeegeed.
+// Server and client use the same function and therefore always end up with the same window.
 import { TOOL_WIDER } from './gear.ts';
 import { CELL, type Pane } from './street.ts';
 
-export type Tool = 0 | 1; // 0 = spons, 1 = trekker
-export type Segment = [number, number, number, number]; // x0, y0, x1, y1 in meters vanaf linksonder
+export type Tool = 0 | 1; // 0 = sponge, 1 = squeegee
+export type Segment = [number, number, number, number]; // x0, y0, x1, y1 in metres from the bottom left
 export const TOOL_RADIUS = [0.16, 0.2] as const;
-/** Zoveel vakjes kun je soppen met één volle emmer. */
+/** How many cells you can soap with one full bucket. */
 export const BUCKET_CELLS = 800;
-/** Sneller dan dit (m/s) beweegt het gereedschap niet. */
+/** The tool does not move faster than this (m/s). */
 export const TOOL_SPEED = 6;
-/** Zijn er minder vakjes over dan dit deel, dan telt het raam als schoon. */
+/** When fewer cells than this fraction are left, the window counts as clean. */
 const DONE_SHARE = 0.03;
 
-/** Past `cells` aan en geeft terug hoeveel vakjes zijn veranderd (hoogstens `max`). `wide` is het niveau van het gereedschap uit de winkel. */
+/** Modifies `cells` and returns how many cells changed (at most `max`). `wide` is the level of the tool from the shop. */
 export function applyStroke(cells: Uint8Array, p: Pane, tool: Tool, [x0, y0, x1, y1]: Segment, max: number, wide = 0) {
   const r = TOOL_RADIUS[tool] * (TOOL_WIDER[wide] ?? 1), dx = x1 - x0, dy = y1 - y0, len2 = dx * dx + dy * dy;
   const c0 = Math.max(0, Math.floor((Math.min(x0, x1) - r) / CELL)), c1 = Math.min(p.cols - 1, Math.floor((Math.max(x0, x1) + r) / CELL));
@@ -37,11 +37,11 @@ export function applyStroke(cells: Uint8Array, p: Pane, tool: Tool, [x0, y0, x1,
   return changed;
 }
 
-/** Zoveel van je emmer gaat er in een spons die je gooit. */
+/** This much of your bucket goes into a sponge you throw. */
 export const SPONGE_WATER = 0.08;
-/** Straal van de plek die een gegooide spons nat maakt. */
+/** Radius of the spot that a thrown sponge wets. */
 export const SPONGE_SPOT = 0.45;
-/** Een natte spons tegen het raam: een rond stuk vuil is meteen gesopt. Geeft terug hoeveel vakjes. */
+/** A wet sponge against the window: a round patch of dirt is soaped at once. Returns how many cells. */
 export function soak(cells: Uint8Array, p: Pane, u: number, v: number) {
   let changed = 0;
   for (let i = 0; i < cells.length; i++) {
@@ -50,7 +50,7 @@ export function soak(cells: Uint8Array, p: Pane, u: number, v: number) {
   }
   return changed;
 }
-/** In de hitte droogt sop op: dan moet het opnieuw. Geeft terug hoeveel werk erbij komt. */
+/** In the heat suds dry up: then it has to be done again. Returns how much work is added. */
 export function dryOut(cells: Uint8Array) {
   let added = 0;
   for (let i = 0; i < cells.length; i++) if (cells[i]! % 2) { cells[i]!++; added++; }
